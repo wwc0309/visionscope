@@ -1,0 +1,59 @@
+# infrastructure：模型、存储与外部服务适配
+
+状态：设计。本模块将第三方能力接到公共端口；业务规则在相应业务模块，不由SDK返回结构决定。参见[契约](../contracts.md)。
+
+## 适配能力
+
+| 适配器 | 职责 | 输出/约束 |
+|---|---|---|
+| PDF/图像读取 | 文件打开、原生提取、渲染、裁图、坐标变换 | 规范原始页面/区域材料，无全局活动索引写入 |
+| 版面/OCR | 调用选定PaddleOCR管线并映射实际结果 | 区域类型/文字/HTML/分数分别记录，缺分为空 |
+| TextEncoder | BGE等模型的批量文本与query编码 | 向量及space/model/preprocess身份 |
+| VisionEncoder | CLIP对应文本/图像编码 | 仅同一对齐空间可比较，实际维数不硬猜 |
+| TextReranker | 问题-文本对评分 | 原始分数和截断信息，不充当统一概率 |
+| Generator/Assessor | API或本地开源模型图文推理 | 规范内容、格式/用量/模型身份、实际输入处理信息 |
+| Repository/IndexStore | SQLite数据、按build搜索、BM25恢复/缓存 | 尊重snapshot与事务，不自行扩大范围 |
+| Asset/ArtifactStore | 原文件、页/区域图、本次网页快照和trace资源 | 不透明ID、访问范围、路径约束与生命周期 |
+| Search/FetchClient | HTTP搜索/提取、超时/限流映射 | 规范搜索项/正文，不生成业务答案 |
+
+拟定模型候选为BGE-M3、Chinese-CLIP base、文本reranker、图文API及Qwen3-VL-2B本地实验适配器；精确revision和依赖在小样试跑后锁定。候选并不代表已下载或验证可运行。
+
+## 共同调用流程
+
+配置读取 → 校验允许的模型/端点与凭据存在 → 按需获取共享实例 → 规范输入转SDK形式 → 受预算/截止时间约束的调用 → 映射规范输出和用量 → 映射错误并释放临时资源。
+
+模型加载按进程复用，设备分别配置；PyTorch可用GPU不意味着Paddle环境也可用。CPU是当前无GPU环境的候选起点，加载/首次推理与热调用分开测。必要时OCR使用独立环境工作进程，通过规范数据交互，不把Paddle结果原对象传给业务。
+
+业务逻辑不出现供应商专属模型初始化、SQLite连接或requests调用。bootstrap选择具体适配器并注入组件；切换供应商后要重新核对图像输入、结构输出和用量支持，不能假定所有兼容接口行为完全相同。
+
+## 编码与生成要求
+
+PDF读取入口为`parsers.PdfTextReader(assets, workspace_root=..., max_pages=300, render_dpi=144).read(source)`。它通过asset_id取回受管理文件，返回按页排列的PdfPageText。原生文字同时保留页级文本及NativeTextBlock；文字框经rotation_matrix转为显示坐标，裁到可见页范围后归一化，原框与变换同时保留。sort=True用于初步排序，复杂版面阅读顺序由区域准备处理。
+
+每页按显示方向渲染RGB PNG，默认144 DPI，单页最多2000万像素；在分配页图前检查像素上限。临时文件放在服务配置的workspace_root下的独立读取目录，命名page_0001.png等；保存时复用资源存储，以内容摘要确定最终asset_id，读取退出时清理临时PNG。页对象记录page_asset_id及实际像素宽高，扫描页原生文字为空时也保留页图。资源写入与构建发布分开，后续构建产物清单维护资源归属与生命周期。
+
+文本模型按实际模型说明处理query/文档、池化和归一化；切换BGE版本不只改名称。空列表返回合法空结果，长度超限显式报告；多批输出顺序与输入对应。CLIP图像文件及时释放，query文本与索引图像使用配对编码器。
+
+本地生成正确使用processor和chat template，传入真实图片及像素设置；裁掉输入前缀后解码，显式记录解码参数。远程API不接收本地file://路径，按支持方式传图像内容或受控可达资源；不得为方便而把私有文件公开托管。适配器返回变换/错误，不静默省略不支持的图片。
+
+测得的usage按供应商定义记录，缺usage标未知；不能把估计值混为账单事实。模型上下文预算能本地精确检查时实际检查，远程能力有限时保留保守估计和超长错误。
+
+## 存储与网络约束
+
+构建登记由`catalog.SqliteBuildCatalog`适配：`register(SourceFile, BuildContext)`在同一事务中登记逻辑文档与queued构建，并按doc_id、内容摘要、解析/索引配置及schema版本复用既有记录；`get(build_id)`还原同一SourceFile/BuildContext。登记记录与索引发布分别处理。原文件资源仍由LocalAssetStore管理，数据库记录其asset_id。
+
+源文件初检入口为`storage.inspect_source(file_path, max_bytes=...)`，返回SourceMetadata。扩展名与PDF/PNG/JPEG签名匹配后，分段计算完整内容的SHA-256并统计字节数；知识库将该元数据与登记的文档/构建/资源身份组合成SourceFile。暂存文件在上传写入结束后初检，后续解析器承担结构读取与页面解码。
+
+`LocalAssetStore(root)`管理原文件：`save_source`返回StoredAsset，`get_path`将已获准读取的asset_id解析为内部路径。资源ID为`sha256_`加内容摘要，磁盘按摘要前两位分目录；相同内容共享资源标识，来源文件名分别留在上传元数据。保存先写同目录临时文件，复核复制字节数/摘要，关闭句柄后原子替换，失败清理临时文件。文档访问范围校验和构建发布由知识库/应用完成，资源存储不直接作为公开路径接口。
+
+SQLite首版单写入，事务由知识库发布用例明确触发，连接/锁/线程策略在适配实现处理。向量范围过滤先于TopK；持久记录和BM25构建键一致。归一化向量按所声明空间搜索，模型变化需要新索引配置。
+
+文件只写var/分配工作区，解析资源由资产引用定位。web fetch验证目标、重定向和体积；客户端默认不隐式多次重试，重试由application记账。密钥读取环境变量，日志脱敏；免费模式不偷偷转付费模型或更换推理基座。
+
+## 错误、验收与摘要
+
+第三方异常转换成DEPENDENCY_UNAVAILABLE、RATE_LIMITED、MODEL_TIMEOUT、CONTEXT_TOO_LARGE等规范错误，保留可安全诊断信息。模型拒绝/格式不符与HTTP错误分开；适配器不得把失败改为空答案。
+
+验收：一页原生与扫描真实输出、文本/图像真实向量维度及空间、query图进入真实请求、本地decode前缀正确、SQLite重启读取、scope限定索引、超时/429无隐藏重试、日志无凭据。替换假端口可用于流程测试，但正式连通需真实记录。
+
+职责摘要：本模块设计可替换的模型、OCR、持久化与网络适配，将第三方差异限制在明确边界内，并输出可追踪的资源、用量和技术错误。
