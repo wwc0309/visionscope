@@ -25,6 +25,10 @@
 7. 使用Decimal执行有限运算，记录公式、精度与舍入。增长率以(B-A)/A计算，差额以B-A计算，方向由计划说明。
 8. 返回CalculationEvidence或ToolResult的missing/conflicts/errors。answering将其与必要原始证据一起组织到最终答案。
 
+集合运算必须额外核对TableRecord.completeness、所需格值及口径。uncertain不能按当前已提取行直接声称全表总计；明确指定的可靠单格或完整子集可独立查值/计算。schema_status为heuristic时保留配置依据并核对实际选择，不把规则采用当作人工确认。
+
+TableContinuationCandidate只提供邻页关系线索，candidate/ambiguous均不能直接授权合并或累计。跨页计算需要上层确认的关系及实际表头、行键、单位与口径核对。
+
 ## 输入输出
 
 拟定`calculate(operation, selectors, table_refs, snapshot) -> ToolResult`。输入必须包含已允许操作，不接受任意Python/SQL/文件路径。跨表条件明确指定对齐键，不能仅依赖两张表行号恰好相同。

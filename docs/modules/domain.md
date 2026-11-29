@@ -4,6 +4,14 @@
 
 ## 功能与效果
 
+文档与结构草稿对象位于documents.py；规范TableRecord/CellRecord位于tables.py，集中表头、单位、原生/OCR及数值状态。evidence.py的DocumentSourceRef统一定位文档证据。TextSelection由区域与单元格核对共用，避免两套选择规则漂移。具体字段以公共契约和实现为准。
+
+TableGrid统一原生与视觉结构后端，NativeTableGrid保留为兼容类型名。视觉结果保存raw_html、structure_score及结构来源，不将结构标签中的生成文字当成实际格值；规范TableRecord延续这些材料用于复核。
+
+TableSchemaProposal及TableSchemaEvidence保存表头、行标签、列单位的候选与格级依据。候选状态独立于表格解析状态，不把规则候选当成调用方已经确认的配置，也不覆盖原表格材料。
+
+TableRecord新增warnings、completeness、schema_status和schema_evidence，分别记录提示、集合完整性和配置采用依据。CellRecord.issues限定问题影响范围；核对阶段role为unassigned，配置后再分header/row_key/data。EvidenceChunk是编码前的检索表示，保留完整计数与tokenizer_profile，表格row_range为左闭右开；原规范表格仍独立保存。
+
 | 功能 | 定义 | 预期效果 |
 |---|---|---|
 | 规范对象 | 定义文档/表格/快照/候选/工具/材料/响应等轻量结构 | 下游直接消费上游输出，无须猜字段含义 |
@@ -30,3 +38,9 @@
 必要验收：一份PreparedDocument可被知识库消费；候选和工具结果可共同进入EvidenceBundle；0与None、文档与网页来源在往返后不混淆；错构建引用及非法框能报告原因。真实SDK对象不会穿过公共接口。
 
 职责摘要：本模块设计统一的文档、表格、证据和回答契约，分离业务状态与技术错误，为解析、检索、工具和生成提供一致的交接结构。
+
+表格区域交付以TablePreparationResult组织规范表、行组/视觉块、转录、结构候选和阶段问题。TableChunkingResult明确返回超限范围；TableSchemaConfig按grid_id应用。TableContinuationCandidate只记录续表关系建议，不取代已确认关系或计算依据。
+
+正文TextChunkingResult保留分块状态与未编码字符范围，ProsePreparationResult组织单页各正文结果及同源重复关系。EvidenceChunk.text_range只表示选定原文字串位置，不能解释为PDF词级坐标；标题上下文与来源范围分别保存。
+
+prepared.py定义PreparedDocument、PreparationIssue与RegionAssociation，集中完整准备材料和来源关系。主体区域primary_region_id与附加标题/图注引用分开，字符范围仍定位选定原文；执行degraded不等于原文无答案或已发布索引。

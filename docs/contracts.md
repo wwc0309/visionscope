@@ -1,6 +1,6 @@
 # 公共数据契约与状态
 
-2026-11-26，V5.1设计。字段采用snake_case，ID为不透明字符串；时间为带时区的ISO 8601，持久化推荐UTC；页面编号从1开始，网格行列内部从0开始。下列定义是模块协作协议，不是已存在的Python类或HTTP示例结果。
+2026-11-26，V5.1设计。字段采用snake_case，ID为不透明字符串；时间为带时区的ISO 8601，持久化推荐UTC；页面编号从1开始，网格行列内部从0开始。下列定义为规范对象及模块协作约定，具体构造接口以对应实现为准。
 
 ## 1. 基本约束
 
@@ -29,17 +29,42 @@
 | `RegionRecord` | `region_id, page_id, region_type, bbox_norm, order_index, text, asset_id, provenance, quality, native_block_indices, raw_label, bbox_pixels, parent_region_id`；几何顺序推定时写order_index，有歧义为None；parent为唯一最小空间包含框，不等于语义归属；text为关联原生候选 | ingestion |
 | `OCRLine` | `line_index, text, confidence, polygon_norm, bbox_norm`；文字识别分数与版面分数分开，位置基于显示整页，line_index不保证阅读顺序 | infrastructure |
 | `RegionTranscription` | `region_id, status, native_text, ocr_lines, selected_text, selected_source, low_confidence_line_indices, reason_codes`；status为agreed/ocr_only/native_only/conflict/review/empty；未选定文字时selected_text/source为None，保留两路材料 | ingestion |
-| `TableGridCell` | `row_index, col_index, rowspan, colspan, raw_text, bbox_norm`；结构恢复草稿，合并格只保存一份，空字符串不转0 | infrastructure |
-| `NativeTableGrid` | `grid_id, page_id, region_id, row_count, col_count, bbox_norm, cells, asset_id, provenance, parse_status, issues`；原生表线候选，适配器输出unchecked，业务检查为parsed/partial；格值/表头/单位尚待规范化 | infrastructure/ingestion |
-| `EvidenceChunk` | `chunk_id, doc_id, build_id, page_id, kind, retrieval_text, source_refs, asset_ids, title_path, parent_table_id, row_range, quality`；不适用字段可空 | ingestion |
-| `TableRecord` | `table_id, doc_id, build_id, page_ids, region_refs, crop_asset_ids, raw_html, cells, header_paths, title, unit_notes, continuation_links, parse_status` | ingestion |
-| `CellRecord` | `cell_id, table_id, row_index, col_index, rowspan, colspan, header_path, row_key, raw_text, normalized_value, unit, value_status, source_refs` | ingestion |
-| `PreparedDocument` | 上述页/区域/块/表格清单、资源清单、构建级质量摘要与区域错误；必须属于同一build | ingestion |
+| `TableGridCell` | `row_index, col_index, rowspan, colspan, raw_text, bbox_norm, issues`；结构恢复草稿，合并格只保存一份，空字符串不转0 | infrastructure |
+| `TableGrid` | `grid_id, page_id, region_id, row_count, col_count, bbox_norm, cells, asset_id, provenance, parse_status, issues, raw_html, structure_score, warnings`；原生/视觉结构共同草稿，适配器输出unchecked，业务检查为parsed/partial；视觉结构不生成格值，HTML及结构分数独立保留 | infrastructure/ingestion |
+| `EvidenceChunk` | `chunk_id, doc_id, build_id, page_id, kind, retrieval_text, source_refs, asset_ids, title_path, parent_table_id, row_range, quality, token_count, tokenizer_profile, text_range, primary_region_id`；不适用字段可空 | ingestion |
+| `TextSelection` | `status, selected_text, selected_source, low_confidence_line_indices, reason_codes`；区域与单元格共用的核对决策 | ingestion |
+| `DocumentSourceRef` | `doc_id, build_id, page_id, page_number, bbox_norm, region_id?, table_id?, cell_id?, source_kind=document`；文档证据位置 | domain |
+| `TableRecord` | `table_id, doc_id, build_id, page_ids, region_refs, crop_asset_ids, raw_html, cells, header_paths, row_count, col_count, header_row_count, row_key_column, title, unit_notes, continuation_links, parse_status, issues, unassigned_ocr_lines, column_units, structure_score, warnings, completeness, schema_status, schema_evidence`；声明单位和未分配OCR保留 | ingestion |
+| `TableSchemaEvidence` | `field, value, cell_ids, rule`；配置建议的物理格依据和规则，单位值为“列索引:单位” | ingestion |
+| `TableSchemaProposal` | `table_id, header_row_count, row_key_column, column_units, evidence, issues, status`；status为candidate/review/unresolved，无歧义候选可由构建入口按规则采用并记heuristic，不覆盖显式配置 | ingestion |
+| `CellRecord` | `cell_id, table_id, row_index, col_index, rowspan, colspan, role, header_path, row_key, raw_text, native_text, ocr_lines, selection, normalized_value, unit, declared_unit, value_status, source_refs, issues`；role为unassigned/header/row_key/data，value_status为value/text/missing/unknown/conflict/review | ingestion |
+| `TableSchemaConfig` | `header_row_count, row_key_column, column_units, title, unit_notes`；按选定grid_id应用的显式配置 | application/ingestion |
+| `TableChunkingResult` | `chunks, skipped_ranges`；超限行组范围单独返回，其余块保留 | ingestion |
+| `TablePreparationIssue` | `code, stage, severity, grid_id?, detail`；技术错误不伪装成无结构 | ingestion |
+| `TablePreparationResult` | `region_id, tables, chunks, transcription, candidate_grids, selected_backend, status, execution_status, issues, skipped_ranges`；含每表视觉块及原材料 | ingestion |
+| `TableContinuationCandidate` | `previous_table_id, next_table_id, reasons, status`；candidate/ambiguous，尚非已确认计算关系 | ingestion |
+| `TextChunkingResult` | `chunks, status, issues, unrepresented_ranges`；保留原文未编码字符范围与review/empty/deferred状态 | ingestion |
+| `ProsePreparationResult` | `chunks, region_results, duplicate_links`；单页逐区域正文结果，不跨区域拼接 | ingestion |
+| `RegionAssociation` | `source_region_id, target_region_id, kind, status, reasons`；caption_of/ocr_from/duplicate_of关系，几何候选与实际复用分开 | ingestion |
+| `PreparationIssue` | `code, stage, severity, page_id?, region_id?, detail, source_range?, table_id?`；技术错误、识别未知与未编码范围分别记录 | ingestion |
+| `PreparedDocument` | `source, context, pages, regions, transcriptions, tables, chunks, assets, associations, title_sources, candidate_grids, continuations, issues, quality, execution_status`；同build的完整准备交付，不代表索引已发布 | ingestion |
 | `EmbeddingRecord` | `chunk_id, space_id, model_revision, dimension, normalized, vector_ref`；space包含编码/预处理配置身份 | knowledge |
 
 `provenance`可为native_text、ocr、human、model_caption、derived等，附组件/模型版本。OCR识别与版面检测分数放各自的`quality`子字段，缺分记空，不固定填0.9。
 
 表格合并单元格只保存一个值对象，通过span表示覆盖范围；下游不能把它复制成多个独立加数。`normalized_value`用Decimal可往返的字符串表示，单位和原文同时保留。网格内部0基索引与文档1基页码不得混用。
+
+TableRecord.schema_status为explicit/heuristic/unresolved，记录配置采用方式；schema_evidence保存格级依据。中间核对记录的role为unassigned，不能直接分块。warnings为提示，issues为解析/配置问题；completeness为complete/uncertain，指网格集合完整性，不保证格值语义。局部格问题不自动阻断其他关系明确的格，但集合不完整时不能据局部值推断完整总计。
+
+EvidenceChunk.kind包含table_rows与table_image。table_image没有真实文字时retrieval_text为空、token_count为0，仅供图像编码；不得用通用占位词填充文本索引。image_only的TableRecord行列为0、无单元格且completeness=uncertain。技术错误在区域结果execution_status=degraded及issues中记录，原截图保留。
+
+EvidenceChunk.row_range为0基左闭右开；token_count由声明tokenizer_profile的完整输入计数得到。表格块携带来源、截图、表头和单位，原TableRecord仍是计算底稿。
+
+正文kind为text，text_range是选定原文中的0基左闭右开字符范围，不含重复标题前缀，也非PDF字节/字形坐标；页面来源仍定位到区域框。标题前缀计入完整长度；正文重叠可减少，不能因重叠而停止覆盖新内容。不同来源的相同文字不按字符串合并。
+
+EvidenceChunk.primary_region_id标识块主体；附加标题和图注引用不改变主体字符范围。kind还包含title/caption辅助文字、image普通图片、region_image待处理区域及page_image完整页图。RegionRecord内部page/native_fallback类型分别表示页图保底和未匹配原生恢复材料，不冒充模型检测类别。无真实文字的视觉块为空文本，仅供图像编码。
+
+`NativeTableGrid`为`TableGrid`的兼容类型名，原生入口保持不变。视觉结构HTML只用于恢复行列和跨度，格内文字来自OCR；结构分数不代表格值准确率。OCR与视觉格框通过相同的实际裁图像素原点恢复到显示整页坐标。
 
 ## 3. 构建、任务与快照
 

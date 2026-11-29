@@ -310,6 +310,7 @@ class TableGridCell:
         rowspan: 覆盖行数。
         colspan: 覆盖列数。
         raw_text: 原始提取文字，空字符串不转换为0。
+        issues: 仅影响该物理格的几何或结构问题。
         bbox_norm: 单元格在显示整页中的归一化边框。
     """
 
@@ -319,11 +320,12 @@ class TableGridCell:
     colspan: int
     raw_text: str
     bbox_norm: Tuple[float, float, float, float]
+    issues: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
-class NativeTableGrid:
-    """原生表线恢复的网格，供表头、单位及规范表格处理使用。
+class TableGrid:
+    """原生或视觉结构恢复的共同网格，供规范表格处理使用。
 
     Attributes:
         grid_id: 区域内的网格标识。
@@ -337,6 +339,9 @@ class NativeTableGrid:
         provenance: 结构提取方法。
         parse_status: 网格检查状态，不表示格值语义已核实。
         issues: 缺格、覆盖冲突等结构问题。
+        raw_html: 视觉模型的原始结构HTML，原生路径为空。
+        structure_score: 视觉结构模型分数，与OCR/版面分数分开。
+        warnings: 贴边等表级提示，与已确认结构错误分开。
     """
 
     grid_id: str
@@ -350,6 +355,32 @@ class NativeTableGrid:
     provenance: str = "native_lines"
     parse_status: str = "unchecked"
     issues: Tuple[str, ...] = ()
+    raw_html: str | None = None
+    structure_score: float | None = None
+    warnings: Tuple[str, ...] = ()
+
+
+# 保留已有原生入口的类型名称，两个结构后端使用同一份网格契约。
+NativeTableGrid = TableGrid
+
+
+@dataclass(frozen=True)
+class TextSelection:
+    """原生文字与OCR核对后的选择，供区域和单元格共用。
+
+    Attributes:
+        status: 一致、单路、冲突、复核或空状态。
+        selected_text: 可采用的原始文字，未选定时为空。
+        selected_source: native_text或ocr，未选定时为空。
+        low_confidence_line_indices: 低分非空OCR行位置。
+        reason_codes: 选择依据与复核原因。
+    """
+
+    status: str
+    selected_text: str | None
+    selected_source: str | None
+    low_confidence_line_indices: Tuple[int, ...]
+    reason_codes: Tuple[str, ...]
 
 
 @dataclass(frozen=True)

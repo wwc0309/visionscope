@@ -1,6 +1,6 @@
 # VisionScope 系统架构与模块协作
 
-架构版本 V5.1，更新于2026-11-29。[模块实施规格索引](./modules/README.md)定义各组件职责，[公共数据契约](./contracts.md)统一字段与状态。代码已接入文件资源与构建登记、PDF页面准备、版面检测、区域OCR与转录核对、几何阅读顺序，以及原生有线表格网格恢复；其余组件按下列协作协议逐步接入。
+架构版本 V5.1，更新于2026-11-29。[模块实施规格索引](./modules/README.md)定义各组件职责，[公共数据契约](./contracts.md)统一字段与状态。代码已接入文件资源与构建登记、PDF页面准备、版面检测、区域OCR与转录核对、几何阅读顺序、原生及视觉表格结构恢复，以及格级转录、配置选择、局部质量规范化与表格行组/视觉表示、统一区域准备、续表候选、正文与通用视觉表示，以及完整PreparedDocument组装；其余组件按下列协作协议逐步接入。
 
 ## 1. 架构决定
 
@@ -76,7 +76,7 @@ flowchart TD
 API/CLI接收文件
  → application.IngestWorkflow
    → knowledge.begin_build：校验输入，存原文件，生成/复用构建，分配暂存区
-   → ingestion.prepare：解析页面、OCR/图表、规范表格、分块
+   → ingestion.DocumentPreparer.prepare：解析页面、按需OCR、图文材料、规范表格与分块
    → PreparedDocument：页面、块、结构表、图像资源、区域质量及错误
    → knowledge.index_and_publish
        调用嵌入适配器计算文本/视觉表示

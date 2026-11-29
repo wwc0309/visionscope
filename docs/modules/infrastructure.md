@@ -20,7 +20,11 @@
 
 ## 共同调用流程
 
-原生有线表格适配为`table_parser.NativePdfTableReader(assets, max_grid_slots=5000).extract(source, page, region)`。使用PyMuPDF find_tables的lines策略，区域显示框先逆变换到原生坐标，临时打开的文档页在内存中设为未旋转方向提取；保存的原PDF与显示页图不变。复制行列、原文字和单元格框后关闭文档，按原始边界恢复rowspan/colspan，再映射单元格位置回显示整页。返回全部候选NativeTableGrid，不选择第一张覆盖其他表；没有原生表线时返回空。表格触及区域裁剪边界时附table_touches_region_boundary，防止裁断区域被当成完整表。单元格文字保留原样，None占位由跨度解释，不做邻格填充值。
+视觉表格结构入口为`visual_table_parser.PaddleTableStructureReader(assets, workspace_root=..., model_name="SLANet_plus", device="cpu").extract(page, region)`。校验同页表格区域及截图尺寸，按需加载模型并串行调用TableStructureRecognition；已有ocr依赖即可运行。只接收带有效单元格框的SLANet/SLANet_plus，SLANeXt不作为此接口的直接替换。参考[PaddleOCR表格结构识别](https://www.paddleocr.ai/v3.3.1/en/version3.x/module_usage/table_structure_recognition.html)。
+
+`normalize_visual_table_result`接收structure标签序列、bbox四边形及可选结构分数。有界解析单表tr/td/th与rowspan/colspan，按物理单元格顺序核对格框数量；不执行HTML，不采用模型生成的格内文字。截图内坐标经共用geometry.region_pixel_bounds映射回整页；无效可见格跳过并记录、越界格裁剪后在TableGridCell.issues定位，表级聚合提示与逐格问题分别处理。返回带原HTML/分数/来源的TableGrid，格值留空交已有OCR。临时图退出清理，结构坏格式与模型失败明确抛错。
+
+原生有线表格适配为`table_parser.NativePdfTableReader(assets, max_grid_slots=5000).extract(source, page, region)`。使用PyMuPDF find_tables的lines策略，区域显示框先逆变换到原生坐标，临时打开的文档页在内存中设为未旋转方向提取；保存的原PDF与显示页图不变。复制行列、原文字和单元格框后关闭文档，按原始边界恢复rowspan/colspan，再映射单元格位置回显示整页。返回全部候选NativeTableGrid，不选择第一张覆盖其他表；没有原生表线时返回空。表格触及区域边界时附table_touches_region_boundary风险提示，经共同检查转入warnings；集合完整性保持uncertain，不将贴边直接等同于截断或抹除其他格值。单元格文字保留原样，None占位由跨度解释，不做邻格填充值。
 
 区域OCR入口为`ocr.PaddleRegionOCR(assets, workspace_root=..., device="cpu").recognize(page, region)`，默认调用PP-OCRv5_mobile_det与PP-OCRv5_mobile_rec。模型名可配置，首次使用加载并在实例锁内复用；SDK识别分数阈值设0以保留低分原始结果。关闭文档方向、展平及文字行方向预处理，使rec_polys保持在输入截图坐标系，后续若启用几何预处理需同步恢复映射。读取前校验页面归属及截图尺寸，临时PNG退出清理，调用失败明确抛错。
 

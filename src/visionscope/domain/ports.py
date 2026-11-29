@@ -9,7 +9,7 @@ from typing import Protocol, Tuple
 
 from visionscope.domain.documents import (
     BuildContext, LayoutRegion, NativeTableGrid, OCRLine, PageRecord, PdfPageText, RegionRecord,
-    SourceFile, StoredAsset,
+    SourceFile, StoredAsset, TableGrid,
 )
 
 
@@ -56,6 +56,14 @@ class NativeTableReader(Protocol):
         self, source: SourceFile, page: PageRecord, region: RegionRecord
     ) -> Tuple[NativeTableGrid, ...]:
         """接收同一构建的来源及区域，返回所有候选网格。"""
+        ...
+
+
+class VisualTableReader(Protocol):
+    """从区域截图恢复候选结构，无表格结果时返回None。"""
+
+    def extract(self, page: PageRecord, region: RegionRecord) -> TableGrid | None:
+        """接收已保存截图的同页区域，返回未检查的共同网格。"""
         ...
 
 
