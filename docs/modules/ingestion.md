@@ -26,11 +26,25 @@
 
 ## 原生文字质量检查
 
+`preparer.prepare_page_regions(page, detector=..., cropper=..., min_block_overlap_ratio=0.8)`接通版面检测、原生文字关联和区域截图，返回RegionRecord。detector遵循LayoutDetector接口；cropper为已绑定资源存储/工作目录的裁图函数。区域保存原标签/原框、截图、关联块索引及逐块质量，原生候选文字按原输入顺序组合，order_index保留None，等待阅读顺序阶段。重叠区域不因匹配到同一文字就被删除；空检测仍保留原页面。此阶段不恢复表格网格、不执行OCR，也不宣称混合区域已自动拆分。
+
+PDF页面准备入口为`preparer.PdfPagePreparer(reader, max_suspicious_ratio=0.05).prepare_pages(source, context)`。先确认来源与上下文build_id一致且类型为PDF，经PdfReader端口读取材料，调用assess_pdf_text，并建立PageRecord。页面身份在同一构建和页码内稳定；原生文字/框/页图引用沿用读取结果，质量独立保存。PageTransforms记录原生到显示方向及显示到实际像素的映射。返回内存中的页面序列，交后续版面与区域处理；页面数据库持久化及完整PreparedDocument由后续构建流程接入。
+
 `quality.assess_native_text(text, max_suspicious_ratio=0.05)`检查一段提取文字，返回NativeTextQuality。非空白字符为统计分母；Unicode替换字符以及控制、代理、私用、未分配字符计入异常信号，不按中文/英文字母白名单排除公式与其他语言。无非空白字符返回empty，异常比例超过配置上限返回suspect，其余为usable；发现异常但未超限时仍保留计数和原因。0.05为初始配置，随parser_profile及实际文档样本校准。
 
 `quality.assess_pdf_text(page, max_suspicious_ratio=0.05)`接收PdfPageText，返回PdfTextQuality，独立保留页级和逐块结果；局部异常不被整页平均掩盖。检查不修改原文、不删除文字块、不调用OCR，usable只表示通过当前字符规则。区域准备同时结合版面及文字覆盖情况决定补OCR的位置，不能因标题很短就把整页判为扫描页，也不能因页级结果usable就跳过图表/扫描区域。
 
 ## 表格具体要求
+
+`tables.prepare_native_table_grids(source, page, region, reader=..., max_grid_slots=5000)`接入原生表线恢复并检查逻辑格覆盖。span覆盖的逻辑位置只由一个物理单元格拥有；缺格、重叠、非法跨度/越界格记录issues并标partial，其余标parsed。parsed仅表示当前网格检查通过，不代表格值、表头或计算口径已验证。所有候选、来源截图与原始格值保留；没有原生网格时返回空，已有区域继续供视觉结构路径使用。单元格层面的OCR补全、表头路径/单位和数值规范化在后续阶段接入。
+
+`reading_order.organize_page_regions(page, regions, min_column_gap_ratio=0.02, max_regions=500)`处理同页区域的空间层级与常见中英文横排顺序。唯一最小严格包含框作为parent_region_id，保留父子双方内容；同面积候选父框不强选。排序在同层先找竖向栏间空白，再按上下空白分段；横向分段优先考虑覆盖内容宽度80%以上的跨栏框邻接空白，以减少跨栏标题造成的交替读栏。单栏不重叠段落直接上下排序，其他情况递归处理并限制深度。
+
+正常结果标heuristic并写order_index，不表示经过语义模型核实。交叉/重复框、父框歧义、过窄栏缝、无法切分或深度超限进入review；该页order_index留空，候选序列、原框、原文、截图和原因仍保留。父节点在子节点之前形成结构遍历顺序，不将父子文字重复拼接成正文。此阶段不拆分混合图像、恢复OCR行序或认定表格单元格关系。空间空白递归分割的基础参考：https://haralick.org/conferences/71280952.pdf ；具体规则为项目几何基线，后续按实际布局评估。
+
+区域转录核对使用`transcription.transcribe_region(page, region, ocr=..., min_ocr_confidence=0.7)`，经RegionOCR端口取得完整原始结果，与原生候选比较。比较仅折叠连续空白，不删全部空白、不改金额/单位/标点/大小写；一致且原生字符检查可用时选择原生文字。仅OCR且非空行均达到阈值时选择OCR，仅原生且质量可用时保留原生；两路不同为conflict，低分或疑似异常为review，无文字为empty。conflict表示转录差异，不等同文档事实冲突。未能选择时selected_text为None，两路原始材料仍保留。当前逐个调用选定区域以核对，不根据“有原生块”就跳过OCR，也不在本阶段自动拼接有差异的两路内容；后续结合区域覆盖和实际错例校准复用策略。
+
+区域与原生文字的初步匹配使用`preparer.select_native_block_indices(page, bbox_norm, min_block_overlap_ratio=0.8)`。交集面积除以文字块面积，达到阈值则返回该块在text_blocks中的索引，保持输入顺序，并可沿相同索引读取块级质量。比例描述块内包含关系，不是区域内容完整度；函数不按质量删除候选，也不确定多区域间唯一归属。0.8为可配置起点，后续结合实际版面检测结果校准；区域位置由原生定位或版面适配器提供。
 
 已有HTML优先解析rowspan/colspan，不先转Markdown再逆向解析。原生可靠表线/文字框可恢复单元格；使用行框与列框时要形成交集网格，不能混合框列表当单元格。线段端点统一取min/max，不依赖绘制方向。
 

@@ -20,6 +20,16 @@
 
 ## 共同调用流程
 
+原生有线表格适配为`table_parser.NativePdfTableReader(assets, max_grid_slots=5000).extract(source, page, region)`。使用PyMuPDF find_tables的lines策略，区域显示框先逆变换到原生坐标，临时打开的文档页在内存中设为未旋转方向提取；保存的原PDF与显示页图不变。复制行列、原文字和单元格框后关闭文档，按原始边界恢复rowspan/colspan，再映射单元格位置回显示整页。返回全部候选NativeTableGrid，不选择第一张覆盖其他表；没有原生表线时返回空。表格触及区域裁剪边界时附table_touches_region_boundary，防止裁断区域被当成完整表。单元格文字保留原样，None占位由跨度解释，不做邻格填充值。
+
+区域OCR入口为`ocr.PaddleRegionOCR(assets, workspace_root=..., device="cpu").recognize(page, region)`，默认调用PP-OCRv5_mobile_det与PP-OCRv5_mobile_rec。模型名可配置，首次使用加载并在实例锁内复用；SDK识别分数阈值设0以保留低分原始结果。关闭文档方向、展平及文字行方向预处理，使rec_polys保持在输入截图坐标系，后续若启用几何预处理需同步恢复映射。读取前校验页面归属及截图尺寸，临时PNG退出清理，调用失败明确抛错。
+
+`ocr.normalize_ocr_lines(page, region, result)`接收rec_texts/rec_scores/rec_polys，核对长度与字段；四边形经裁图实际取整原点偏移，转换到显示整页归一化坐标，同时保存轴对齐包围框。SDK分数和文字保持原意，不将识别分数作为答案概率。图内点裁到截图可见范围；不能把区域内坐标直接作为整页坐标。
+
+版面模型适配入口为`parsers.PaddleLayoutDetector(assets, workspace_root=..., model_name="PP-DocLayout-S", device="cpu", score_threshold=0.5).detect(page)`。首次检测加载模型，后续复用实例；实例锁保护模型加载与推理。受管理资源临时复制为有PNG扩展名的输入，尺寸与页面核对后调用LayoutDetection.predict。保留SDK的NMS去重，区域合并模式设union以保留嵌套候选；返回结果经normalize_layout_boxes转换，临时文件退出清理。模型名、设备、权重目录与阈值可配置，加载/推理异常保留异常链并显式抛出，不改为空检测结果。
+
+CPU验证环境固定PaddleOCR3.5.0、PaddleX3.5.2、PaddlePaddle3.2.1，见ocr可选依赖。官方示例页已通过真实PP-DocLayout-S推理及区域截图链路验证；模型选择与阈值效果仍按项目评测集比较，不以官方示例单页推导通用准确率。
+
 配置读取 → 校验允许的模型/端点与凭据存在 → 按需获取共享实例 → 规范输入转SDK形式 → 受预算/截止时间约束的调用 → 映射规范输出和用量 → 映射错误并释放临时资源。
 
 模型加载按进程复用，设备分别配置；PyTorch可用GPU不意味着Paddle环境也可用。CPU是当前无GPU环境的候选起点，加载/首次推理与热调用分开测。必要时OCR使用独立环境工作进程，通过规范数据交互，不把Paddle结果原对象传给业务。
@@ -27,6 +37,10 @@
 业务逻辑不出现供应商专属模型初始化、SQLite连接或requests调用。bootstrap选择具体适配器并注入组件；切换供应商后要重新核对图像输入、结构输出和用量支持，不能假定所有兼容接口行为完全相同。
 
 ## 编码与生成要求
+
+版面结果转换入口为`parsers.normalize_layout_boxes(page, boxes)`，接收PaddleOCR版面检测结果的boxes字段：每项包含label、coordinate（四数列表或元组）、可选score。框必须对应输入显示页图的实际像素坐标。转换保留原标签与原框，生成归一化可见框；表格/正文/标题/图注等映射为项目类型，未知类别为unknown但保留原标签，缺分为None。检测输出序号不充当阅读顺序，完全位于页外的框不进入结果；格式错误明确返回异常。规范结果可接裁图与原生文字关联。模型推理调用与此格式转换分别验证，空检测不意味着页面为空。
+
+区域裁图入口为`parsers.crop_page_region(page, bbox_norm, assets=..., workspace_root=...)`。输入PageRecord和基于显示整页的0至1边框，核对实际页图尺寸及RGB格式，按像素宽高映射边界，左/上向下取整、右/下向上取整，保存PNG并返回StoredAsset。原页图不修改，暂存文件退出时清理；来源关系和原始边框由调用方保留。框来自原生定位或版面检测，本函数不执行区域检测或内容识别。
 
 PDF读取入口为`parsers.PdfTextReader(assets, workspace_root=..., max_pages=300, render_dpi=144).read(source)`。它通过asset_id取回受管理文件，返回按页排列的PdfPageText。原生文字同时保留页级文本及NativeTextBlock；文字框经rotation_matrix转为显示坐标，裁到可见页范围后归一化，原框与变换同时保留。sort=True用于初步排序，复杂版面阅读顺序由区域准备处理。
 

@@ -4,6 +4,16 @@
 
 ## 功能与效果
 
+本地PDF与版面准备依赖安装：
+
+```powershell
+python -m pip install -e ".[ocr]"
+$env:PADDLE_PDX_CACHE_HOME = Join-Path $PWD 'var/cache/paddlex'
+$env:PADDLE_PDX_MODEL_SOURCE = 'BOS'
+```
+
+ocr额外依赖固定PaddleOCR3.5.0、PaddleX3.5.2、PaddlePaddle3.2.1。模型默认CPU运行，权重可由SDK从官方源获取，也可通过model_dir指定本地模型；缓存与运行材料放入忽略的var目录。该依赖安装用于PDF版面/OCR适配，不改变上传格式的接入顺序。
+
 | 功能 | 定义 | 预期效果 |
 |---|---|---|
 | 依赖与环境 | 独立可安装包、必要/可选依赖与锁定版本 | 新机器不依赖个人学习路径即可运行 |

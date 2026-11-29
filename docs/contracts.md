@@ -21,9 +21,16 @@
 | `PdfPageText` | `page_number, width, height, rotation, text, text_blocks, page_asset_id, image_width, image_height, native_to_display`；宽高为显示方向的PDF点，页图宽高为像素；六参数矩阵保留原坐标到显示坐标的变换；后续转为完整页面/区域记录 | infrastructure |
 | `NativeTextQuality` | `status, char_count, suspicious_char_count, suspicious_ratio, reason_codes`；status为empty/usable/suspect，表示字符检查状态，不表示语义正确率或OCR需求；统计排除空白 | ingestion |
 | `PdfTextQuality` | `page_number, text_quality, block_qualities`；页级与逐块检查结果并存，块结果与输入text_blocks顺序一一对应 | ingestion |
+| `LayoutRegion` | `detection_index, region_type, raw_label, bbox_pixels, bbox_norm, layout_score`；检测输出序号不是阅读顺序，原像素框保留，归一化框裁到可见页图；未知标签保留，缺分为None | infrastructure |
 | `BuildContext` | `build_id, workspace_ref, parser_profile, index_profile, schema_version` | knowledge |
-| `PageRecord` | `page_id, page_number, width, height, display_rotation, page_asset_id, transforms, quality` | ingestion |
-| `RegionRecord` | `region_id, page_id, region_type, bbox_norm, order_index, text, asset_id, provenance, quality` | ingestion |
+| `PageTransforms` | `native_to_display, display_to_pixels`；各为六参数仿射矩阵，像素比例使用实际页图宽高计算 | ingestion |
+| `PageRecord` | `page_id, doc_id, build_id, page_number, width, height, display_rotation, page_asset_id, image_width, image_height, transforms, native_text, text_blocks, quality`；PDF宽高为显示方向PDF点，图像宽高为像素；quality为PdfTextQuality，逐块结果对应text_blocks | ingestion |
+| `RegionQuality` | `layout_score, native_block_qualities, reading_order_status, reading_order_reasons`；顺序状态为pending/heuristic/review，默认pending；与模型分数分开记录 | ingestion |
+| `RegionRecord` | `region_id, page_id, region_type, bbox_norm, order_index, text, asset_id, provenance, quality, native_block_indices, raw_label, bbox_pixels, parent_region_id`；几何顺序推定时写order_index，有歧义为None；parent为唯一最小空间包含框，不等于语义归属；text为关联原生候选 | ingestion |
+| `OCRLine` | `line_index, text, confidence, polygon_norm, bbox_norm`；文字识别分数与版面分数分开，位置基于显示整页，line_index不保证阅读顺序 | infrastructure |
+| `RegionTranscription` | `region_id, status, native_text, ocr_lines, selected_text, selected_source, low_confidence_line_indices, reason_codes`；status为agreed/ocr_only/native_only/conflict/review/empty；未选定文字时selected_text/source为None，保留两路材料 | ingestion |
+| `TableGridCell` | `row_index, col_index, rowspan, colspan, raw_text, bbox_norm`；结构恢复草稿，合并格只保存一份，空字符串不转0 | infrastructure |
+| `NativeTableGrid` | `grid_id, page_id, region_id, row_count, col_count, bbox_norm, cells, asset_id, provenance, parse_status, issues`；原生表线候选，适配器输出unchecked，业务检查为parsed/partial；格值/表头/单位尚待规范化 | infrastructure/ingestion |
 | `EvidenceChunk` | `chunk_id, doc_id, build_id, page_id, kind, retrieval_text, source_refs, asset_ids, title_path, parent_table_id, row_range, quality`；不适用字段可空 | ingestion |
 | `TableRecord` | `table_id, doc_id, build_id, page_ids, region_refs, crop_asset_ids, raw_html, cells, header_paths, title, unit_notes, continuation_links, parse_status` | ingestion |
 | `CellRecord` | `cell_id, table_id, row_index, col_index, rowspan, colspan, header_path, row_key, raw_text, normalized_value, unit, value_status, source_refs` | ingestion |

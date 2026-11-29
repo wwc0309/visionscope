@@ -132,6 +132,227 @@ class PdfTextQuality:
 
 
 @dataclass(frozen=True)
+class PageTransforms:
+    """页面原生坐标、显示坐标和图像像素间的变换。
+
+    Attributes:
+        native_to_display: 原生坐标到显示坐标的六参数仿射矩阵。
+        display_to_pixels: 显示坐标到实际页图像素的六参数仿射矩阵。
+    """
+
+    native_to_display: Tuple[float, float, float, float, float, float]
+    display_to_pixels: Tuple[float, float, float, float, float, float]
+
+
+@dataclass(frozen=True)
+class PageRecord:
+    """绑定文档来源、视觉资源和文字质量的规范页面记录。
+
+    由文档准备组件建立，后续区域和证据块沿用页面身份。
+
+    Attributes:
+        page_id: 构建内稳定的页面标识。
+        doc_id: 所属逻辑文档标识。
+        build_id: 所属构建标识。
+        page_number: 从1开始的文档页码。
+        width: 显示方向下页面宽度，PDF页面单位为PDF点。
+        height: 显示方向下页面高度，PDF页面单位为PDF点。
+        display_rotation: 页面显示旋转角度。
+        page_asset_id: 整页显示图的资源标识。
+        image_width: 整页图像素宽度。
+        image_height: 整页图像素高度。
+        transforms: 保留原生、显示与图像像素的变换关系。
+        native_text: 原生文字层内容，尚未合并OCR结果。
+        text_blocks: 原生文字及定位框，顺序与块级质量结果一致。
+        quality: 页级及逐块原生文字质量信号。
+    """
+
+    page_id: str
+    doc_id: str
+    build_id: str
+    page_number: int
+    width: float
+    height: float
+    display_rotation: int
+    page_asset_id: str
+    image_width: int
+    image_height: int
+    transforms: PageTransforms
+    native_text: str
+    text_blocks: Tuple[NativeTextBlock, ...]
+    quality: PdfTextQuality
+
+
+@dataclass(frozen=True)
+class LayoutRegion:
+    """版面检测结果转换后的区域材料。
+
+    Attributes:
+        detection_index: 检测输出中的0基位置，不表示文档阅读顺序。
+        region_type: 项目使用的text/title/caption/table/figure/unknown类别。
+        raw_label: 检测器原始类别，用于来源追溯与分类扩展。
+        bbox_pixels: 检测器在输入页图上的原始像素框。
+        bbox_norm: 裁到可见页图后的显示归一化框。
+        layout_score: 版面检测分数，未提供时为None。
+    """
+
+    detection_index: int
+    region_type: str
+    raw_label: str
+    bbox_pixels: Tuple[float, float, float, float]
+    bbox_norm: Tuple[float, float, float, float]
+    layout_score: float | None
+
+
+@dataclass(frozen=True)
+class RegionQuality:
+    """区域检测分数与关联原生文字质量，分别保留各自语义。
+
+    Attributes:
+        layout_score: 检测器返回的区域分数，缺失时为None。
+        native_block_qualities: 与关联原生块索引顺序一致的文字质量。
+        reading_order_status: pending/heuristic/review，区分未处理、几何推定及待复核。
+        reading_order_reasons: 阅读顺序或空间包含关系的复核原因。
+    """
+
+    layout_score: float | None
+    native_block_qualities: Tuple[NativeTextQuality, ...]
+    reading_order_status: str = "pending"
+    reading_order_reasons: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RegionRecord:
+    """包含位置、截图和原生文字候选的规范区域。
+
+    Attributes:
+        region_id: 页面内稳定的区域标识。
+        page_id: 所属页面标识。
+        region_type: 规范区域类型，未知类别保留为unknown。
+        bbox_norm: 显示页图中的归一化边框。
+        order_index: 几何推定的阅读顺序，有歧义或尚未处理时为None。
+        text: 关联原生块按输入顺序组合的候选文字，不表示已恢复阅读顺序。
+        asset_id: 区域截图资源标识。
+        provenance: 当前材料的来源类型集合。
+        quality: 检测分数与逐块文字质量。
+        native_block_indices: 原生块在所属页面中的位置，保持质量对应关系。
+        raw_label: 检测器原始类别。
+        bbox_pixels: 检测器原始像素边框，便于核对裁剪。
+        parent_region_id: 唯一确定的最小空间包含框，不代表已确认语义归属。
+    """
+
+    region_id: str
+    page_id: str
+    region_type: str
+    bbox_norm: Tuple[float, float, float, float]
+    order_index: int | None
+    text: str
+    asset_id: str
+    provenance: Tuple[str, ...]
+    quality: RegionQuality
+    native_block_indices: Tuple[int, ...]
+    raw_label: str
+    bbox_pixels: Tuple[float, float, float, float]
+    parent_region_id: str | None = None
+
+
+@dataclass(frozen=True)
+class OCRLine:
+    """一条OCR结果及其映射回显示整页的位置。
+
+    Attributes:
+        line_index: OCR输出中的位置，不表示已核验的阅读顺序。
+        text: 识别出的原始文字。
+        confidence: 识别模型分数，不是答案正确概率。
+        polygon_norm: 显示整页上的归一化四边形。
+        bbox_norm: 包围该四边形的归一化矩形。
+    """
+
+    line_index: int
+    text: str
+    confidence: float
+    polygon_norm: Tuple[Tuple[float, float], ...]
+    bbox_norm: Tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class RegionTranscription:
+    """区域原生文字与OCR核对结果，保留两路原始材料。
+
+    Attributes:
+        region_id: 所属区域标识。
+        status: agreed/ocr_only/native_only/conflict/review/empty。
+        native_text: 原生候选文字。
+        ocr_lines: OCR原始结果，包含页级位置与识别分数。
+        selected_text: 当前规则选用的文字；冲突或待复核时为None。
+        selected_source: native_text或ocr；未选定时为None。
+        low_confidence_line_indices: 低分且非空的OCR行索引。
+        reason_codes: 核对原因，供质量汇总和后续处理使用。
+    """
+
+    region_id: str
+    status: str
+    native_text: str
+    ocr_lines: Tuple[OCRLine, ...]
+    selected_text: str | None
+    selected_source: str | None
+    low_confidence_line_indices: Tuple[int, ...]
+    reason_codes: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TableGridCell:
+    """结构恢复阶段的单元格，不进行数值或单位推断。
+
+    Attributes:
+        row_index: 单元格起始行，0基索引。
+        col_index: 单元格起始列，0基索引。
+        rowspan: 覆盖行数。
+        colspan: 覆盖列数。
+        raw_text: 原始提取文字，空字符串不转换为0。
+        bbox_norm: 单元格在显示整页中的归一化边框。
+    """
+
+    row_index: int
+    col_index: int
+    rowspan: int
+    colspan: int
+    raw_text: str
+    bbox_norm: Tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class NativeTableGrid:
+    """原生表线恢复的网格，供表头、单位及规范表格处理使用。
+
+    Attributes:
+        grid_id: 区域内的网格标识。
+        page_id: 所属页面。
+        region_id: 来源表格区域。
+        row_count: 网格行数。
+        col_count: 网格列数。
+        bbox_norm: 表格在显示整页中的归一化边框。
+        cells: 每个物理单元格只出现一次，跨格用span表达。
+        asset_id: 来源区域截图，可能比实际表格范围更大。
+        provenance: 结构提取方法。
+        parse_status: 网格检查状态，不表示格值语义已核实。
+        issues: 缺格、覆盖冲突等结构问题。
+    """
+
+    grid_id: str
+    page_id: str
+    region_id: str
+    row_count: int
+    col_count: int
+    bbox_norm: Tuple[float, float, float, float]
+    cells: Tuple[TableGridCell, ...]
+    asset_id: str
+    provenance: str = "native_lines"
+    parse_status: str = "unchecked"
+    issues: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SourceFile:
     """已经登记的源文件信息，作为文档准备组件的输入。
 
