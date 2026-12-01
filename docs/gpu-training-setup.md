@@ -1,6 +1,6 @@
 # 目标电脑：3060小批训练验证
 
-适用于Windows PowerShell、RTX 3060 12GB、Python 3.11。固定代码版本为`training-prep-2026-12-01`。先运行已验收smoke-v2的21条训练、10条开发、10条检查案例，其中训练图像案例14条。
+适用于Windows/PyCharm或PowerShell、RTX 3060 12GB、Python 3.11。含模型准备入口的固定代码版本为`training-prep-2026-12-01.1`。先运行已验收smoke-v2的21条训练、10条开发、10条检查案例，其中训练图像案例14条。
 
 本阶段仅验证独立生成侧；不需要安装OCR、建立检索索引或启动网页。完整数据与权重通过本地目录传输，代码从Git获取。
 
@@ -12,7 +12,7 @@
 
 ```powershell
 Set-Location ([Environment]::GetFolderPath('Desktop'))
-git clone --branch training-prep-2026-12-01 https://github.com/wwc0309/visionscope.git visionscope-training
+git clone --branch training-prep-2026-12-01.1 https://github.com/wwc0309/visionscope.git visionscope-training
 Set-Location .\visionscope-training
 git rev-parse HEAD
 ```
@@ -63,6 +63,21 @@ dc6b1dec15399c681e7ee4f50d103123922715b82bf4a49f6b70a966a7e0ea02
 应显示records=21、images=14。导出文件已存在时换新的输出文件名；实际训练直接读取canonical数据包。
 
 ## 4. 固定模型版本、下载权重并生成配置
+
+在PyCharm中可直接运行`training/prepare.py`，也可创建Python运行配置：
+
+| 设置 | 内容 |
+|---|---|
+| 名称 | 下载验证模型 |
+| 目标类型 | Module name／模块名 |
+| 模块名 | training.prepare |
+| 参数 | 留空 |
+| 解释器 | 目标电脑项目的.venv解释器 |
+| 工作目录 | 包含pyproject.toml的项目根目录 |
+
+点击Run后，程序会固定模型提交、下载并检查权重/tokenizer/图像处理与聊天模板文件，最后生成`var/config/smoke.json`与`probe.json`。看到`Model preparation completed.`表示准备完成。再次运行沿用已有提交和缓存，并保留已有probe参数。下载步骤不加载GPU模型或启动训练。
+
+已有旧标签版本的项目，可先在PyCharm切换到main并Pull，再使用此入口；原训练准备标签保持不变。以下PowerShell方式仍可用于相同准备过程，选择一种即可。
 
 以下脚本首次从官方Hub查询真实40位提交，先保存配置，再下载该提交的权重与processor。后续重跑沿用已经保存的提交，不追随main更新。此步骤需要访问Hugging Face及模型文件下载域名。
 

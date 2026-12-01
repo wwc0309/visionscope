@@ -6,6 +6,7 @@
 
 | 文件 | 输入 | 输出 |
 |---|---|---|
+| `training/prepare.py` | 官方模型身份、配置模板及已有版本记录 | 固定模型缓存、smoke/probe配置；支持PyCharm直接运行 |
 | `training/data.py` | canonical案例、来源、资产、审核与分区 | 准入结果、冻结消息、实际processor编码与assistant labels |
 | `training/runtime.py` | 固定模型提交、设备、图像及上下文预算 | 同版本模型/processor、精确语言层LoRA目标与依赖信息 |
 | `training/finetune.py` | 已验收train/dev与运行配置 | 按dev loss选择的适配器、processor、逐步日志和运行清单 |
