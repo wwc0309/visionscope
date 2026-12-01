@@ -54,6 +54,18 @@ flowchart LR
 
 完整模块边界、工具触发条件及查询预算见[系统架构](./docs/architecture.md)。
 
+本地文件可通过命令行完成建库和问答，无需网页入口。小模型环境检查、本地/HTTP生成配置及用例命令见[离线验证指南](./docs/offline-validation.md)。
+
+小模型验证与正式SFT的数据来源、清洗规则和标准交付见[数据获取指南](./docs/data/README.md)。
+
+生成侧采用独立离线LoRA流程，支持固定证据转换、语言层参数训练、适配器保存重载与同基座配对评测，见[SFT运行指南](./docs/training-workflow.md)。
+
+将工程迁移到RTX 3060电脑时，可按[目标电脑训练步骤](./docs/gpu-training-setup.md)安装CUDA环境、传入数据、固定模型提交，并执行两步检查及小批试验。
+
+回答前将原文、原图及计算结果组织为带来源和版本的实际证据。计算与全部操作数共同保留，按完整输入预算选择，再区分支持、缺项与冲突，见[最终证据流程](./docs/evidence-bundle.md)。
+
+查询通过统一工作流连接规则/模型规划、混合检索、工具、语义评估、回答和引用检查；共享调用额度并限制一轮补取。支持会话附图与显式启用的网页证据，运行配置、完整流程及来源边界见[查询与回答](./docs/query-workflow.md)。
+
 ## 表格处理流程
 
 原生表线与截图结构识别输出统一网格；OCR提供文字和位置，规范化阶段关联单元格，保留合并关系、原始材料、数值单位及来源截图。
@@ -80,6 +92,17 @@ flowchart TD
 
 - [系统架构](./docs/architecture.md)：模块职责、建库与查询流程。
 - [文档准备流程](./docs/document-preparation.md)：按需OCR、标题与图注来源、图文材料组装和完整性校验。
+- [规范材料保存](./docs/prepared-storage.md)：事务写入、构建隔离、类型恢复与按块/表读取。
+- [文本与图像编码](./docs/encoding-pipeline.md)：真实token预算、BGE与CLIP分流、空间身份和块映射。
+- [索引保存与搜索](./docs/index-storage.md)：向量字节、中文词项/BM25、构建隔离及单路搜索。
+- [发布与查询快照](./docs/publication-snapshots.md)：完整校验、活动版本原子切换与固定范围读取。
+- [三路召回与融合](./docs/hybrid-retrieval.md)：查询编码、15/20/10候选预算、加权RRF及来源轨迹。
+- [重排与视觉候选](./docs/reranking.md)：完整句对评分、未评分材料保留及区域图/页图预算。
+- [表格关联取证](./docs/evidence-expansion.md)：同表邻组/截图、有界补取与来源轨迹。
+- [问题需求规划](./docs/query-planning.md)：原文选择条件、明确查值/差额与歧义分流。
+- [表格选格与计算](./docs/table-calculation.md)：唯一操作数、格级校验、Decimal与换算来源。
+- [跨表与集合计算](./docs/table-collections.md)：逐需求绑定、集合边界、平均舍入及并列极值。
+- [表格与计算总览](./docs/table-tools-guide.md)：建库到查询全流程、全部固定操作及执行约束。
 - [表格处理流程](./docs/table-pipeline.md)：结构路由、OCR复用、行组与视觉表示、降级及续表候选。
 - [正文分块流程](./docs/text-pipeline.md)：区域归属、段落边界、标题预算、重叠与来源范围。
 - [公共数据契约](./docs/contracts.md)：对象字段、来源、状态和错误定义。

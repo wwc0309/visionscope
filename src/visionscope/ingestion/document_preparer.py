@@ -1,4 +1,4 @@
-"""按页协调PDF的区域识别、转录、图文表示及完整文档交付。
+"""按页协调PDF及图片的区域识别、转录、图文表示及完整文档交付。
 
 业务流程使用公共端口，不初始化供应商模型；原页面及区域材料持续
 保留，技术错误、识别不确定和未编码范围分别记录，不发布活动索引。
@@ -12,10 +12,11 @@ from visionscope.domain.documents import (
     BuildContext, SourceFile, PageRecord, RegionRecord, RegionQuality, RegionTranscription, StoredAsset,
 )
 from visionscope.domain.evidence import DocumentSourceRef
-from visionscope.domain.ports import LayoutDetector, NativeTableReader, VisualTableReader, RegionOCR, SourceAssetStore
+from visionscope.domain.ports import LayoutDetector, NativeTableReader, VisualTableReader, RegionOCR, SourceAssetStore, PagePreparer
 from visionscope.domain.prepared import PreparedDocument, PreparationIssue, RegionAssociation
+from visionscope.domain.validation import validate_prepared_structure
 from visionscope.domain.tables import TableSchemaConfig
-from visionscope.ingestion.preparer import PdfPagePreparer, prepare_page_regions
+from visionscope.ingestion.preparer import prepare_page_regions
 from visionscope.ingestion.reading_order import organize_page_regions
 from visionscope.ingestion.transcription import prepare_region_transcription, select_transcription_text
 from visionscope.ingestion.tables import prepare_table_region, suggest_table_continuations
@@ -46,10 +47,10 @@ def _structured_ancestor(region: RegionRecord, by_id: Mapping[str, RegionRecord]
 
 
 class DocumentPreparer:
-    """将已登记PDF准备成同构建、可校验的图文知识材料。"""
+    """将已登记PDF或图片准备成同构建、可校验的图文知识材料。"""
 
     def __init__(
-        self, page_preparer: PdfPagePreparer, detector: LayoutDetector, *,
+        self, page_preparer: PagePreparer, detector: LayoutDetector, *,
         cropper: Callable[[PageRecord, Tuple[float, float, float, float]], StoredAsset],
         assets: SourceAssetStore, ocr: RegionOCR | None,
         native_tables: NativeTableReader | None, visual_tables: VisualTableReader | None,
@@ -89,7 +90,7 @@ class DocumentPreparer:
         heading_levels: Mapping[str, int] | None = None,
         table_configs: Mapping[str, Mapping[str, TableSchemaConfig]] | None = None,
     ) -> PreparedDocument:
-        """准备PDF全部页面并校验来源与资源，返回未发布材料。
+        """准备源文件全部页面并校验来源与资源，返回未发布材料。
 
         Args:
             source: 已登记原文件。
@@ -330,111 +331,16 @@ class DocumentPreparer:
 
 
 def validate_prepared_document(document: PreparedDocument, *, assets: SourceAssetStore) -> None:
-    """校验同构建身份、引用闭合和资源存在性，不写入索引。
+    """校验准备材料与资源存在性，不写索引。
 
     Args:
-        document: 准备完成的材料。
-        assets: 通过get_path验证资源存在的存储端口。
+        document: 完整准备交付。
+        assets: 通过get_path确认资源存在的存储端口。
 
     Raises:
-        ValueError: 身份、来源、字符范围或清单不一致。
-        OSError: 清单中的资源不存在或不可访问。
+        ValueError: 身份、引用或范围不一致。
+        OSError: 资源不存在或不可访问。
     """
-    source = document.source
-    if source.build_id != document.context.build_id:
-        raise ValueError("Prepared source and context builds do not match")
-    pages = {p.page_id: p for p in document.pages}
-    if not pages:
-        raise ValueError("Prepared document must contain at least one page")
-    regions = {r.region_id: r for r in document.regions}
-    tables = {t.table_id: t for t in document.tables}
-    chunks = {c.chunk_id: c for c in document.chunks}
-    transcripts = {t.region_id: t for t in document.transcriptions}
-    if (len(pages) != len(document.pages) or len(regions) != len(document.regions)
-            or len(tables) != len(document.tables) or len(chunks) != len(document.chunks)
-            or len(transcripts) != len(document.transcriptions)):
-        raise ValueError("Prepared identities must be unique")
-    manifest = set(document.assets)
-    if len(manifest) != len(document.assets):
-        raise ValueError("Prepared resource manifest must be unique")
-    if source.asset_id not in manifest or any(p.page_asset_id not in manifest for p in pages.values()):
-        raise ValueError("Prepared manifest is missing source/page assets")
-    for page in pages.values():
-        if (page.doc_id, page.build_id) != (source.doc_id, source.build_id):
-            raise ValueError("Page belongs to another document build")
-    for region in regions.values():
-        if region.page_id not in pages or region.asset_id not in manifest:
-            raise ValueError("Region source or asset is missing")
-        if region.parent_region_id is not None and region.parent_region_id not in regions:
-            raise ValueError("Region parent is missing")
-        if region.parent_region_id is not None and regions[region.parent_region_id].page_id != region.page_id:
-            raise ValueError("Region parent belongs to another page")
-    if transcripts.keys() - regions.keys():
-        raise ValueError("Transcription source region is missing")
-    cell_maps = {tid: {c.cell_id: c for c in table.cells} for tid, table in tables.items()}
-
-    def validate_ref(ref: DocumentSourceRef) -> None:
-        """校验文档/页/区域/表/格引用在本交付中闭合。"""
-        if ((ref.doc_id, ref.build_id) != (source.doc_id, source.build_id) or ref.page_id not in pages
-                or ref.page_number != pages[ref.page_id].page_number or ref.region_id not in regions
-                or regions[ref.region_id].page_id != ref.page_id):
-            raise ValueError("Reference is not closed within the document")
-        if ref.table_id is not None and ref.table_id not in tables:
-            raise ValueError("Referenced table is missing")
-        if ref.cell_id is not None and (ref.table_id is None or ref.cell_id not in cell_maps[ref.table_id]):
-            raise ValueError("Referenced cell is missing")
-
-    for table in tables.values():
-        if ((table.doc_id, table.build_id) != (source.doc_id, source.build_id)
-                or set(table.page_ids) - pages.keys() or set(table.region_refs) - regions.keys()
-                or set(table.crop_asset_ids) - manifest or len(cell_maps[table.table_id]) != len(table.cells)):
-            raise ValueError("Table source identities or assets are invalid")
-        for cell in table.cells:
-            if cell.table_id != table.table_id or not cell.source_refs:
-                raise ValueError("Cell owner or sources are invalid")
-            for ref in cell.source_refs:
-                validate_ref(ref)
-                if ref.table_id != table.table_id or ref.cell_id != cell.cell_id:
-                    raise ValueError("Cell source identity does not match")
-    for chunk in chunks.values():
-        if (chunk.doc_id, chunk.build_id) != (source.doc_id, source.build_id) or chunk.page_id not in pages:
-            raise ValueError("Chunk belongs to another document build")
-        if set(chunk.asset_ids) - manifest or not chunk.source_refs:
-            raise ValueError("Chunk assets or references are missing")
-        if chunk.parent_table_id is not None and chunk.parent_table_id not in tables:
-            raise ValueError("Chunk table source is missing")
-        if chunk.primary_region_id is not None and chunk.primary_region_id not in regions:
-            raise ValueError("Chunk primary region is missing")
-        if chunk.primary_region_id is not None and regions[chunk.primary_region_id].page_id != chunk.page_id:
-            raise ValueError("Chunk primary region belongs to another page")
-        for ref in chunk.source_refs:
-            validate_ref(ref)
-        if chunk.text_range is not None:
-            rid = chunk.primary_region_id
-            if rid is None:
-                raise ValueError("Text range requires a primary region")
-            original = transcripts[rid].selected_text if rid in transcripts else regions[rid].text
-            start, end = chunk.text_range
-            if original is None or not 0 <= start < end <= len(original):
-                raise ValueError("Chunk character range is outside selected text")
-    for association in document.associations:
-        if association.source_region_id not in regions or association.target_region_id not in regions:
-            raise ValueError("Association source is missing")
-        if regions[association.source_region_id].page_id != regions[association.target_region_id].page_id:
-            raise ValueError("Region association crosses pages")
-    for rid, refs in document.title_sources:
-        if rid not in regions:
-            raise ValueError("Title context target is missing")
-        for ref in refs:
-            validate_ref(ref)
-    if len({g.grid_id for g in document.candidate_grids}) != len(document.candidate_grids):
-        raise ValueError("Candidate grid identities must be unique")
-    for grid in document.candidate_grids:
-        if (grid.region_id not in regions or grid.page_id != regions[grid.region_id].page_id
-                or grid.asset_id not in manifest):
-            raise ValueError("Candidate grid source is missing")
-    for relation in document.continuations:
-        if relation.previous_table_id not in tables or relation.next_table_id not in tables:
-            raise ValueError("Continuation table source is missing")
+    validate_prepared_structure(document)
     for asset in document.assets:
         assets.get_path(asset)

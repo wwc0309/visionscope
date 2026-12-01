@@ -1,8 +1,10 @@
 # infrastructure：模型、存储与外部服务适配
 
-状态：设计。本模块将第三方能力接到公共端口；业务规则在相应业务模块，不由SDK返回结构决定。参见[契约](../contracts.md)。
+本模块将第三方能力接到公共端口；业务规则在相应业务模块，不由SDK返回结构决定。参见[契约](../contracts.md)。
 
 ## 适配能力
+
+查询侧已接入ChatCompletionsModel与ProcessorInputCounter、TavilySearchProvider、逐跳公开网络PublicPageFetcher、QueryImageStore/图片页准备和QueryArtifactStore。服务参数经RuntimeConfig装配，HTTP单次调用、精确任务输入预算与会话/来源边界见[查询与回答](../query-workflow.md)。
 
 | 适配器 | 职责 | 输出/约束 |
 |---|---|---|
@@ -19,6 +21,14 @@
 拟定模型候选为BGE-M3、Chinese-CLIP base、文本reranker、图文API及Qwen3-VL-2B本地实验适配器；精确revision和依赖在小样试跑后锁定。候选并不代表已下载或验证可运行。
 
 ## 共同调用流程
+
+reranker.BgeTextReranker提供固定BGE-reranker-v2-m3句对评分，实际tokenizer完整计数、CPU/FP32按需加载，超长返回未评分状态，其他技术异常向上传播。index_store的chunk_kinds过滤在向量TopK前执行，用于视觉子池。详见[重排与视觉分配](../reranking.md)。
+
+publication.SqlitePublicationStore在同库事务内复用材料/索引完整校验，以预期活动版本控制切换，持久保存尝试与不可变查询快照。旧build的published状态保留供既有快照读取；失配/撤权/损坏均拒绝。见[发布与快照](../publication-snapshots.md)。
+
+索引适配为`index_store.SqliteBuildIndexStore`与`keywords.JiebaKeywordAnalyzer`，同库事务保存float32向量、固定词项配置、块长度与词频。按明确构建/空间精确向量搜索及按完整所选语料计算BM25，空范围不扩大，空间不兼容/损坏明确报错。保存仅形成草稿，快照与应用层负责发布/授权。见[索引流程](../index-storage.md)。
+
+编码适配为`models.BgeTextEncoder`与`models.ChineseClipEncoder`，固定官方提交、CPU/FP32按需加载，实际tokenizer计数与编码共享配置。BGE使用CLS/L2，CLIP调用图文投影并共享space；从模型配置读取1024/512维并检查输出，完整输入超限报错。详情及依赖见[文本与图像编码](../encoding-pipeline.md)。
 
 视觉表格结构入口为`visual_table_parser.PaddleTableStructureReader(assets, workspace_root=..., model_name="SLANet_plus", device="cpu").extract(page, region)`。校验同页表格区域及截图尺寸，按需加载模型并串行调用TableStructureRecognition；已有ocr依赖即可运行。只接收带有效单元格框的SLANet/SLANet_plus，SLANeXt不作为此接口的直接替换。参考[PaddleOCR表格结构识别](https://www.paddleocr.ai/v3.3.1/en/version3.x/module_usage/table_structure_recognition.html)。
 
@@ -57,6 +67,8 @@ PDF读取入口为`parsers.PdfTextReader(assets, workspace_root=..., max_pages=3
 测得的usage按供应商定义记录，缺usage标未知；不能把估计值混为账单事实。模型上下文预算能本地精确检查时实际检查，远程能力有限时保留保守估计和超长错误。
 
 ## 存储与网络约束
+
+prepared_store.SqlitePreparedStore与SqliteBuildCatalog使用同一数据库，先初始化登记表。规范材料写入prepared_documents与逐对象prepared_records，完整写入在一次事务内完成；构建不可覆盖、每条/整份摘要、数量与格式校验、类型恢复及带build的定向读取见[规范材料保存](../prepared-storage.md)。prepared_codec只按程序内固定契约恢复JSON，不执行pickle或来自文档的类名。
 
 构建登记由`catalog.SqliteBuildCatalog`适配：`register(SourceFile, BuildContext)`在同一事务中登记逻辑文档与queued构建，并按doc_id、内容摘要、解析/索引配置及schema版本复用既有记录；`get(build_id)`还原同一SourceFile/BuildContext。登记记录与索引发布分别处理。原文件资源仍由LocalAssetStore管理，数据库记录其asset_id。
 

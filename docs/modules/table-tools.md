@@ -4,6 +4,12 @@
 
 ## 功能定义与效果
 
+已完成确定性工具阶段：lookup/difference/sum/average/min/max/ratio/growth_rate/decrease_rate/percentage_points，固定快照选格、显式跨表、集合完整性、单位/精度、零/负基期及百分比口径检查共用一个入口。完整时序与操作语义见[表格与计算总览](../table-tools-guide.md)。下一阶段接公共证据准备及回答流程。
+
+逐需求RequirementBinding跨表对齐与集合操作核验剩余口径及集合边界。selected/table分开，平均舍入与极值全部并列来源明确记录；比例/增减率及百分点沿统一格值校验执行。详见[跨表与集合计算](../table-collections.md)和[全部操作](../table-tools-guide.md)。
+
+TableCalculator提供同快照候选表选格及固定算子，统一Decimal、单位倍率、缺项/歧义/冲突/质量状态及原格出处。跨表需显式绑定及实际口径对齐，比率检查分母/结果单位，增减率保留基期策略。见[工具流程](../table-calculation.md)。
+
 | 操作 | 定义 | 必要约束 |
 |---|---|---|
 | lookup | 按对象/属性/时期等选择单个值或明确列举 | 行、表头、单位关系明确 |

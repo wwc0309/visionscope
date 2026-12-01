@@ -2,6 +2,10 @@
 
 状态：设计。三个入口复用application用例，前端/路由不另写检索、计算或模型流程。[公共响应契约](../contracts.md)定义结果语义。
 
+交付顺序采用离线核心优先：先用Python用例及薄脚本完成文件建库、查询和训练验证，再建设HTTP与网页展示。API/UI不是SFT或核心问答验证的前置依赖；后续入口复用已验证业务实现。
+
+CLI已接入doctor/documents/status、ingest/ask/verify-file及model-check，支持python -m visionscope。真实生成可选local或http后端；命令、版本配置、显式下载和验证边界见[离线指南](../offline-validation.md)。HTTP与网页仍是后续访问入口。
+
 ## 功能与效果
 
 用户可以上传资料、查看进度、选择可查询文档、输入问题/附图、选择是否联网、阅读答案与打开实际来源。CLI支持同样核心能力以便脚本和复现。网页以清楚可用为目标，不要求复杂前端框架。

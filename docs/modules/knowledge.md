@@ -1,6 +1,6 @@
 # knowledge：知识库与构建发布
 
-状态：设计。本模块管理长期资料、版本和索引视图；依赖实际存储/索引/嵌入适配器，向查询侧提供固定快照。对象见[公共契约](../contracts.md)。
+本模块管理长期资料、版本和索引视图，已接入原文件/构建登记及规范草稿保存恢复。编码、索引与快照依下列流程衔接；对象见[公共契约](../contracts.md)。
 
 ## 功能与效果
 
@@ -13,6 +13,14 @@
 | 快照与来源读取 | 按明确文档范围锁定构建和资源权限 | 一次查询使用相同资料，不被中途上传改变 |
 
 ## 建库流程
+
+`BuildManager.publish(build_id, expected_active_build_id=...)`已经接入PublicationStore：事务内校验材料/索引/资源与预期活动版本，成功时共同提交published、活动指针和成功尝试。失败记录独立保留，旧版本不变。首次预期为None，更新显式传入旧build，防止并发慢写覆盖。见[发布与查询快照](../publication-snapshots.md)。
+
+`BuildManager.save_index(encoded)`恢复同构建规范材料并确认资源后调用BuildIndexStore保存完整向量/词项草稿，返回IndexReceipt。SqliteBuildIndexStore提供恢复及明确构建范围内的单路搜索，保存草稿不切活动版本或改变发布状态。详见[索引保存与搜索](../index-storage.md)。
+
+编码入口为`DocumentEncoder(text, vision).encode(document)`，核对当前tokenizer身份和完整计数，将真实文字交文本端口、视觉块资产交图像端口；重复资产复用计算结果，并保留逐块映射。返回EncodedDocument，存储与发布留在后续步骤。详见[编码流程](../encoding-pipeline.md)。
+
+BuildManager可通过prepared_store注入规范材料存储。save_prepared(document)校验构建登记、来源和资源后原子保存，load_prepared(build_id)恢复完整类型及资源引用；恢复不重新解析或OCR。相同构建同内容复用，不同内容拒绝覆盖，草稿存储不改变活动版本或发布状态。详见[规范材料保存](../prepared-storage.md)。
 
 源文件接收入口为`BuildManager.begin_build(file_path, parser_profile=..., index_profile=..., target_doc_id=None)`。省略target_doc_id时生成新的逻辑文档身份；指定时先确认文档存在。管理器通过SourceAssetStore/BuildCatalog接口调用保存与登记，将资源元数据组装成SourceFile，并返回登记册最终选定的SourceFile/BuildContext。工作区引用在构建上下文中分配，实际工作目录由后续解析资源组件准备。
 
@@ -29,6 +37,10 @@
 区域partial可以显式发布；必需渠道整条缺失则失败，或经配置明确形成degraded索引并记录原因，不能悄悄少一路。
 
 ## 查询快照与读取
+
+`related_table_chunks(snapshot, anchor, access_scope=...)`恢复同构建原材料并核对锚点，按父表与连续行边界给出前/后行组和唯一table_image，缺邻组/歧义/缺行选择器明确保留；不读最新活动构建替换旧证据。见[关联读取](../evidence-expansion.md)。
+
+`SnapshotReader`已提供open_snapshot/get_chunks/get_table/search_keywords/search_vector/resolve_asset。持久登记固定build及产物摘要，每次读取重检快照和当前权限，不追随新的活动指针。空文档集合保持空；资源路径仅为内部读取结果。具体状态与验收见[快照实现](../publication-snapshots.md)。
 
 `open_snapshot(doc_ids, access_scope)`一次读取已发布活动构建，产生KnowledgeSnapshot。缺文档/无权限/尚无可查询构建返回不同错误。空范围不自动扩大全库；网页/用户图查询可用空本地快照。
 

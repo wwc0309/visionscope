@@ -36,6 +36,28 @@ class DocumentSourceRef:
 
 
 @dataclass(frozen=True)
+class WebSourceRef:
+    """本次查询网页片段身份，抓取时点不冒充发布时间。"""
+
+    web_id: str
+    url: str
+    title: str
+    fetched_at: str
+    content_kind: str
+    content_hash: str
+    published_at: str | None = None
+    source_kind: str = "web"
+
+
+@dataclass(frozen=True)
+class UserImageSourceRef:
+    """会话内上传图片身份，不包含本地路径或跨会话读取权限。"""
+
+    image_id: str
+    source_kind: str = "user_image"
+
+
+@dataclass(frozen=True)
 class EvidenceChunk:
     """编码前的检索表示，原始表格与来源仍独立保存。
 
@@ -106,3 +128,12 @@ class ProsePreparationResult:
     chunks: Tuple[EvidenceChunk, ...]
     region_results: Tuple[Tuple[str, TextChunkingResult], ...]
     duplicate_links: Tuple[Tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class RelatedChunks:
+    """同版本原始锚点及有结构依据的关联块，问题保留明确原因。"""
+
+    anchor: EvidenceChunk
+    relations: Tuple[Tuple[EvidenceChunk, str], ...]
+    issues: Tuple[str, ...] = ()

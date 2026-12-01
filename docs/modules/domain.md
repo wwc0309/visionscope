@@ -1,8 +1,16 @@
 # domain：公共对象与接口
 
-状态：设计。[字段与状态的唯一入口](../contracts.md)。本模块让不同阶段对“文档、证据、计算、回答”的含义一致，避免每个模块自行拼字典。
+[字段与状态的唯一入口](../contracts.md)。本模块让不同阶段对“文档、证据、计算、回答”的含义一致，避免每个模块自行拼字典。
 
 ## 功能与效果
+
+querying.py定义QueryRequest/QueryLimits/QueryTrace、ModelReply与SemanticAssessment；responses.py定义AnswerClaim/AnswerReference/AnswerResponse/ErrorResponse/QueryResult。来源类型补充WebSourceRef和UserImageSourceRef，实际语义评估与规则判定沿同一材料身份合并，不允许模型修改工具值。
+
+context.py提供EvidenceBudget、EvidenceGroup、EvidenceImage、OperationSupport、EvidenceOmission、EvidenceBundle和EvidenceDecision。最终输入、逐操作支持与规则判定共同绑定材料版本，见[最终证据](../evidence-bundle.md)。
+
+indexes.py提供IndexReceipt和IndexHit，分别表示索引草稿保存凭据与单路搜索身份/分数；BuildIndexStore端口通过PreparedDocument与EncodedDocument交接保存，并提供指定构建的恢复/单路搜索。候选不复制原始事实或直接生成回答。
+
+embeddings.py定义EncodingSpace、EncodingBatch、ChunkEmbedding与EncodedDocument，ports.py提供TextEncoder与VisionEncoder协议。文本计数和实际编码共享tokenizer身份，CLIP文字/图像空间共同保存模型及预处理版本；向量索引不以相同维数推断兼容。
 
 文档与结构草稿对象位于documents.py；规范TableRecord/CellRecord位于tables.py，集中表头、单位、原生/OCR及数值状态。evidence.py的DocumentSourceRef统一定位文档证据。TextSelection由区域与单元格核对共用，避免两套选择规则漂移。具体字段以公共契约和实现为准。
 
@@ -44,3 +52,5 @@ TableRecord新增warnings、completeness、schema_status和schema_evidence，分
 正文TextChunkingResult保留分块状态与未编码字符范围，ProsePreparationResult组织单页各正文结果及同源重复关系。EvidenceChunk.text_range只表示选定原文字串位置，不能解释为PDF词级坐标；标题上下文与来源范围分别保存。
 
 prepared.py定义PreparedDocument、PreparationIssue与RegionAssociation，集中完整准备材料和来源关系。主体区域primary_region_id与附加标题/图注引用分开，字符范围仍定位选定原文；执行degraded不等于原文无答案或已发布索引。
+
+PreparedReceipt表达草稿保存数量、格式版本及复用结果；PreparedStore端口定义按build保存/恢复与块、表定向读取。validation.py提供无I/O的PreparedDocument结构校验，准备与存储恢复共用，资源存在性由端口持有方检查。

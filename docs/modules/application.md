@@ -1,6 +1,6 @@
 # application：建库与查询编排
 
-状态：设计。依赖[公共契约](../contracts.md)，下接业务能力，上接API/CLI。它安排谁在什么时候工作，不把OCR、融合或算术算法搬进流程类。
+已接入同步IngestWorkflow.run、QueryWorkflow.run、QueryControl及SourceService，依赖[公共契约](../contracts.md)，下接业务能力，上接API/CLI。它安排谁在什么时候工作，不把OCR、融合或算术算法搬进流程类。查询见[查询与回答](../query-workflow.md)，文件建库及持久任务见[离线验证](../offline-validation.md)；后台工作器按访问阶段需求另行接入。
 
 ## 功能与效果
 

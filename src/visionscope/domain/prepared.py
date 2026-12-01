@@ -94,3 +94,28 @@ class PreparedDocument:
     issues: Tuple[PreparationIssue, ...]
     quality: Tuple[str, ...]
     execution_status: str
+
+
+@dataclass(frozen=True)
+class PreparedReceipt:
+    """规范材料保存凭据，表示草稿持久化，不表示索引已发布。
+
+    Attributes:
+        build_id: 保存的构建身份。
+        content_hash: 规范JSON内容摘要。
+        page_count: 页面数量。
+        region_count: 区域数量。
+        table_count: 表格数量。
+        chunk_count: 检索块数量。
+        reused: 是否复用完全相同的已存材料。
+        format_version: 存储格式版本，独立于解析配置身份。
+    """
+
+    build_id: str
+    content_hash: str
+    page_count: int
+    region_count: int
+    table_count: int
+    chunk_count: int
+    reused: bool
+    format_version: int = 1

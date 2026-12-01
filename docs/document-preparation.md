@@ -1,6 +1,6 @@
 # 文档准备与图文材料交付
 
-`DocumentPreparer.prepare(source, context)`将已登记PDF转换成PreparedDocument。页面、正文、规范表、图像、来源与阶段问题在同一构建身份下交付给knowledge，准备过程不切换活动索引或生成用户答案。
+`DocumentPreparer.prepare(source, context)`将已登记PDF或PNG/JPEG转换成PreparedDocument。SourcePagePreparer分派PDF页准备或ImagePagePreparer；图片先规范方向/RGB，形成空原生层单页，后续共用版面/OCR/表格和分块。页面、正文、规范表、图像、来源与阶段问题在同一构建身份下交付给knowledge，准备过程不切换活动索引或生成用户答案。
 
 ## 工作流程
 
@@ -56,6 +56,8 @@ PDF打开/逐页读取阶段的致命错误直接报错；已准备页面之后�
 ## 输出与校验
 
 PreparedDocument包含source/context、pages、regions、transcriptions、tables、chunks、assets、associations、title_sources、candidate_grids、continuations、issues、quality及execution_status。
+
+准备完成后可交BuildManager.save_prepared保存；恢复及内部定向读取见[规范材料保存](./prepared-storage.md)。
 
 `validate_prepared_document`检查文档/构建一致、ID唯一、区域与页/表/格引用闭合、主体字符范围、标题与关联来源、资源存在。它不执行向量编码、不发布索引，也不把完整性校验等同语义正确性。
 

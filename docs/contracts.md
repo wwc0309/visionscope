@@ -48,7 +48,13 @@
 | `RegionAssociation` | `source_region_id, target_region_id, kind, status, reasons`；caption_of/ocr_from/duplicate_of关系，几何候选与实际复用分开 | ingestion |
 | `PreparationIssue` | `code, stage, severity, page_id?, region_id?, detail, source_range?, table_id?`；技术错误、识别未知与未编码范围分别记录 | ingestion |
 | `PreparedDocument` | `source, context, pages, regions, transcriptions, tables, chunks, assets, associations, title_sources, candidate_grids, continuations, issues, quality, execution_status`；同build的完整准备交付，不代表索引已发布 | ingestion |
-| `EmbeddingRecord` | `chunk_id, space_id, model_revision, dimension, normalized, vector_ref`；space包含编码/预处理配置身份 | knowledge |
+| `PreparedReceipt` | `build_id, content_hash, page_count, region_count, table_count, chunk_count, reused, format_version`；表示规范草稿已保存，不等于可查询版本 | knowledge/infrastructure |
+| `EncodingSpace` | `space_id, model_id, model_revision, dimension, normalized, preprocess_profile`；固定模型与预处理身份，CLIP文字/图像共享 | infrastructure/domain |
+| `EncodingBatch` | `space, modality, vectors, token_counts`；与输入同序，图像token_counts为空 | infrastructure |
+| `ChunkEmbedding` | `chunk_id, space_id, modality, vector, asset_id?`；内存向量与来源块映射，后续索引负责持久化 | knowledge |
+| `EncodedDocument` | `build_id, spaces, embeddings`；同构建的编码交付，不表示已发布 | knowledge |
+| `IndexReceipt` | `build_id, content_hash, vector_count, keyword_chunk_count, reused, format_version`；索引草稿保存凭据 | knowledge/infrastructure |
+| `IndexHit` | `build_id, chunk_id, score, space_id?, asset_id?`；单路候选，原始分数仅路内比较 | infrastructure |
 
 `provenance`可为native_text、ocr、human、model_caption、derived等，附组件/模型版本。OCR识别与版面检测分数放各自的`quality`子字段，缺分记空，不固定填0.9。
 
@@ -68,6 +74,10 @@ EvidenceChunk.primary_region_id标识块主体；附加标题和图注引用不�
 
 ## 3. 构建、任务与快照
 
+离线建库采用domain.ingestion的IngestRequest(file_path/target_doc_id/expected_active_build_id)、IngestJob(job_id/build_id/status/stage/error_code)、IngestResult(status/doc_id/build_id/job_id/reused/pages/chunks/tables/preparation_status/error_code)。stage为registered/parsing/indexing/publishing，status为running/succeeded/failed/interrupted。IngestWorkflow只在发布提交后交付published；SqliteIngestJobs按构建互斥并持久保留尝试，显式确认进程停止后才能将遗留任务标interrupted。见[离线验证](./offline-validation.md)。
+
+已接入domain.knowledge：PublishedBuild保存doc/build、index_profile及材料/索引摘要；PublicationReceipt包含build/attempt_id/reused；KnowledgeSnapshot包含snapshot_id/builds/opened_at/access_scope。PublicationStore与SnapshotReader负责发布及登记视图读取，详见[发布与快照](./publication-snapshots.md)。PublicationConflictError表示预期活动版本冲突，DocumentNotReadyError表示尚无发布资料，访问越界使用PermissionError。
+
 构建状态：`queued → parsing → indexing → validating → published`，失败进入`failed`，进程中断可标`interrupted`。中断/失败重试建立可核查attempt，不能直接跳published。发布后文档活动指针指向该构建；`active`不是第二套构建状态。
 
 区域/表格解析状态：`parsed | partial | image_only | failed`。即使parsed，仍须针对所需单元格检查数值和关系；构建可包含partial区域，但必需索引产物不齐时不能静默正常发布。
@@ -77,6 +87,24 @@ EvidenceChunk.primary_region_id标识块主体；附加标题和图注引用不�
 `KnowledgeSnapshot`含`snapshot_id, builds[{doc_id,build_id}], index_profile_ids, opened_at, access_scope`。查询全程固定build集合，缓存也以该集合和配置为键。模型/索引版本不兼容时拒绝使用或显式降级，不能混合向量空间。
 
 ## 4. 查询与候选
+
+当前domain.querying实现QueryRequest(question/doc_ids/source_mode/image_id/public_queries)、QueryLimits(model_calls/search_calls/fetch_calls/supplements/timeout_seconds)、StageEvent与QueryTrace；后者记录快照/构建/材料、各调用计数、阶段、警告、用量、实际外发词和补取词。请求不携带权限，access_scope与owner_ref来自可信应用。
+
+QueryPlanner规则外可请求受限模型计划，仍使用现有QueryPlan和validate_query_plan；跨表唯一选格在workflow中形成可检查RequirementBinding，不将歧义来源自动挑成唯一表。HybridRetriever增加经过应用授权的query_image_asset_id，CLIP用image分支。见[查询实现](./query-workflow.md)。
+
+比例扩展：PlannedOperation白名单加入ratio/growth_rate/decrease_rate/percentage_points，均要求两个有序输入；result_unit按操作限制为1/倍/%/百分点或默认值，与EvidenceRequirement.requested_unit（原格换算）分开。CalculationEvidence继续保存输入换算、输出单位、公式/舍入及分母错误码。详见[全部表格计算](./table-tools-guide.md)。
+
+集合扩展：PlannedOperation增加collection_scope(selected/table)，白名单加入sum/average/min/max；RequirementBinding将需求限定到候选TableRef，TableToolResult保存bindings。CalculationEvidence增加collection_scope/rounding/extreme_operand_ids，分别记录集合范围、平均舍入及并列极值。详见[跨表与集合](./table-collections.md)。
+
+domain.calculations新增TableRef、ResolvedCell、OperandResolution、ValueConversion、CalculationEvidence、TableToolResult。需求状态ok/missing/ambiguous/conflict/review，操作状态ok/blocked；原格和换算链与快照身份共同保存，不将blocked值填0。当前操作lookup及同表difference，详见[表格计算](./table-calculation.md)。
+
+已接入domain.planning：TextMention(text/start/end)、EvidenceRequirement(requirement_id/subject/metric/canonical_metric/period/requested_unit)、PlannedOperation(operation/operand_ids)、QueryPlan(question/source_mode/requirements/operations/status/issues/planner_profile)。validate_query_plan校验问题原文引用和受限操作，状态为ready/needs_planning/needs_clarification，与最终证据充分性状态分开。见[需求规划](./query-planning.md)。
+
+关联交付新增RelatedChunks(anchor/relations/issues)、ExpansionProfile(max_anchors=3/max_added_chunks=6)、EvidenceLink(锚点/目标身份、relation及already_retrieved)、ExpansionTrace(锚点/新增数量/issues)和ExpandedRetrievalResult(ranked/added/links/traces/profile)。新增材料不虚构检索或重排分数，已有候选只记录关系。见[关联取证](./evidence-expansion.md)。
+
+重排交付新增RerankBatch(model_profile/scores/token_counts/statuses)、RerankedCandidate(candidate/score/token_count)及RankedRetrievalResult(initial/text/unscored_text/visual/reranker_profile)。RetrievalProfile增加rerank_top_k=20、visual_region_k=8/visual_page_k=2；两池总和与clip_top_k一致。RouteMatch增加pool/pool_rank，分别记录视觉池及原池内名次，RRF rank使用配额后的单渠道有效名次。
+
+已接入domain.retrieval：RetrievalProfile记录15/20/10及RRF常数/权重；RouteMatch记录路名、有效名次、原分数及融合贡献；RouteTrace记录请求/返回/去重数量、空间/耗时/状态；RetrievalCandidate保存实际EvidenceChunk、rrf_score及matches；RetrievalResult绑定snapshot_id、候选、轨迹与配置。当前为初召回交付，后续重排字段沿该契约扩展。
 
 `QueryRequest`：`question, doc_ids, user_image_asset_id?, source_mode, profile_id?`。`source_mode`只有`local_only|web_allowed`；联网默认关闭。doc_ids是明确选择，空列表不会自动变为全库。local_only至少有选定文档或待分析用户图；web_allowed允许无本地文档的公开资料查询。配置profile必须是服务允许的名称，不能任意注入远程地址。
 
@@ -90,6 +118,8 @@ EvidenceChunk.primary_region_id标识块主体；附加标题和图注引用不�
 
 ## 5. 工具结果
 
+当前domain.web实现SearchHit(url/title/snippet/published_at)、WebEvidence(source/text/extraction_status)、WebResult(evidence/queries/warnings)。WebSourceRef记录web_id/url/title/fetched_at/content_kind/content_hash/published_at/source_kind；UserImageSourceRef只记录image_id与source_kind。图像登记保留会话/有效期，来源记录不携带访问权限或本地路径。
+
 `ToolResult`共同外壳为`tool_name, status=ok|partial|failed, evidence, missing, conflicts, errors, usage`。无结果与超时分别记录。
 
 `CalculationEvidence`：`calculation_id, operation, value, unit, operands[{raw,normalized,unit,source_refs}], formula, constraints_checked`。输入选择失败时不提供伪造value。公式对应受支持操作，可程序重放。
@@ -97,6 +127,14 @@ EvidenceChunk.primary_region_id标识块主体；附加标题和图注引用不�
 `WebEvidence`：`web_id, url, title, published_at?, fetched_at, content_kind=snippet|fulltext, text, content_hash, snapshot_asset_id?, extraction_status, query_ref`。无正文时可以保留搜索摘要，但必须标snippet。按本次查询保存有限回放材料，不默认加入文档索引。
 
 ## 6. 最终材料、判定与回答
+
+EvidenceGroup.sources与EvidenceImage.sources扩为文档/网页/附图来源联合类型。EvidenceDecision新增可选semantic，保存SemanticAssessment(bundle_id/revision/content_hash/findings/model_profile)；finding为target/status/evidence_ids/quotes，quote保存实际证据ID和逐字原文，图片quote为空。允许目标由规则状态确定，不能用模型覆盖明确工具阻断；合并后仍按当前bundle版本校验。
+
+domain.responses当前实现AnswerClaim(claim_id/target/text/evidence_ids/kind)、AnswerReference(evidence_id/sources)、AnswerResponse(query_id/execution_status/answer_status/answer/claims/references/missing/conflicts/technical_warnings/bundle_id/bundle_revision)、ErrorResponse(query_id/code/message/retryable/execution_status)及QueryResult(response/trace)。引用只来自实际入选材料；响应与内部trace分开交付。
+
+当前domain.context实现EvidenceBudget(context_tokens/output_reserve/max_text_groups/max_images)、EvidenceGroup(evidence_id/kind/text/sources/table_keys)、EvidenceImage(evidence_id/asset_id/sources/required)、OperationSupport(operation_index/status/evidence_ids/reason)及EvidenceOmission(identity/reason)。EvidenceBundle实际字段为bundle_id/revision/snapshot_id/plan/groups/images/supports/omitted/missing_required_images/system_text/input_text/input_tokens/counter_profile/budget/content_hash。EvidenceDecision为bundle_id/revision/content_hash/status/supported_operations/missing_operations/conflict_operations/uncertain_operations/reasons。
+
+TableToolResult增加table_refs与decimal_places，支持同快照确定性重放；规则判定只引用实际入选的完整组。语义评估、网页和用户图沿同一材料版本接入。见[最终证据与规则充分性](./evidence-bundle.md)。下列items/input_manifest等为总体职责约定，现有实现由上述精确文本、图片与来源字段承载。
 
 `EvidenceBundle`：`bundle_id, revision, items, groups, input_manifest, budget_report`。每个item包含`evidence_id, content, image_asset_ids, source_refs, role, provenance`；角色区分原始资料、用户图、派生计算和辅助描述。input_manifest明确实际可见文本与图片及处理配置。改变材料就递增revision并重新判定。
 

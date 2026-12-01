@@ -1,6 +1,6 @@
 # tools/web：联网搜索与网页证据
 
-状态：设计。这是独立的联网业务子模块，位于tools/web。搜索供应商HTTP/SDK接入在infrastructure；触发/轮次由application管理；最终证据使用及引用归answering。参见[契约](../contracts.md)。
+已接入WebSearchTool、TavilySearchProvider及PublicPageFetcher。联网业务位于tools/web，供应商HTTP在infrastructure；触发/轮次由application管理；最终使用及引用归answering。参见[契约](../contracts.md)与[查询实现](../query-workflow.md)。
 
 ## 功能定义与效果
 
