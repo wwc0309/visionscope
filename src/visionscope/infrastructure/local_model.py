@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 from threading import Lock
+from contextlib import nullcontext
 
 from visionscope.domain.querying import ModelReply, QueryFault
 from visionscope.infrastructure.chat_model import model_messages, _TASKS
@@ -17,7 +18,7 @@ class LocalQwenJsonModel:
     """以本地Qwen3-VL实现JsonModel，输出沿现有评估/引用检查流程。"""
 
     def __init__(self, assets, counter, *, model_id: str, revision: str, cache_dir: Path,
-                 device: str = 'cuda', local_files_only: bool = True):
+                 device: str = 'cuda', local_files_only: bool = True, adapter_run: Path | None = None):
         """绑定模型/processor相同版本，设备选cpu或cuda；构造不加载权重。"""
         if (model_id != counter.model_id or revision != counter.revision
                 or device not in {'cpu', 'cuda'} or not model_id.startswith('Qwen/Qwen3-VL-')):
@@ -25,6 +26,16 @@ class LocalQwenJsonModel:
         self._assets, self._counter, self._model = assets, counter, None
         self._id, self._revision, self._cache = model_id, revision, cache_dir
         self._device, self._local, self._lock = device, local_files_only, Lock()
+        self._adapter_run, self._adapter_tasks = adapter_run, ()
+        self._adapter_hash = None
+        if adapter_run:
+            from visionscope.infrastructure.model_artifacts import adapter_manifest
+            manifest = adapter_manifest(adapter_run, model_id, revision)
+            if counter._processor is not None:
+                raise ValueError('Configure the adapter before loading the processor')
+            counter.processor_options = {k: manifest['config'][k] for k in ('min_pixels', 'max_pixels')}
+            counter.profile += ':pixels:' + str(manifest['config']['min_pixels']) + ':' + str(manifest['config']['max_pixels'])
+            self._adapter_hash = manifest['adapter_files']['adapter_model.safetensors']
         envelope = hashlib.sha256(json.dumps(_TASKS, sort_keys=True).encode()).hexdigest()[:12]
         self.counter_profile = counter.profile + ':envelope:' + envelope
 
@@ -45,11 +56,18 @@ class LocalQwenJsonModel:
         if self._model is None:
             from transformers import Qwen3VLForConditionalGeneration
             dtype = (torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16) if self._device == 'cuda' else torch.float32
-            self._model = Qwen3VLForConditionalGeneration.from_pretrained(
-                self._id, revision=self._revision, cache_dir=self._cache,
-                local_files_only=self._local, trust_remote_code=False, dtype=dtype,
+            from visionscope.infrastructure.model_artifacts import model_snapshot, adapter_manifest
+            snapshot = model_snapshot(self._id, self._revision, self._cache, local_only=self._local)
+            model = Qwen3VLForConditionalGeneration.from_pretrained(
+                snapshot, local_files_only=True, trust_remote_code=False, dtype=dtype,
                 attn_implementation='sdpa',
             ).to(self._device).eval()
+            if self._adapter_run:
+                from peft import PeftModel
+                manifest = adapter_manifest(self._adapter_run, self._id, self._revision)
+                self._adapter_tasks = ('generate', 'assess') if manifest['config'].get('task_mode') == 'mixed' else ('generate',)
+                model = PeftModel.from_pretrained(model, self._adapter_run / 'adapter', is_trainable=False).eval()
+            self._model = model
         return self._model
 
     def complete(self, task, payload, asset_ids, *, control, budget):
@@ -79,8 +97,14 @@ class LocalQwenJsonModel:
                         return False
                 if self._device == 'cuda':
                     torch.cuda.reset_peak_memory_stats()
-                with torch.inference_mode():
-                    output = model.generate(**encoded, max_new_tokens=budget.output_reserve, do_sample=False,
+                adapter_context = (model.disable_adapter() if self._adapter_run and task not in self._adapter_tasks
+                                   else nullcontext())
+                from copy import deepcopy
+                generation = deepcopy(model.generation_config)
+                generation.do_sample = False
+                generation.temperature, generation.top_p, generation.top_k = 1., 1., 50
+                with adapter_context, torch.inference_mode():
+                    output = model.generate(**encoded, max_new_tokens=budget.output_reserve, generation_config=generation,
                         return_dict_in_generate=False, stopping_criteria=StoppingCriteriaList([CheckDeadline()]))
                 generated = output[0, actual:]
                 ends = model.generation_config.eos_token_id
@@ -91,7 +115,10 @@ class LocalQwenJsonModel:
                 usage = [('prompt_tokens', actual), ('completion_tokens', len(generated)), ('total_tokens', actual + len(generated))]
                 if self._device == 'cuda':
                     usage.append(('peak_cuda_bytes', torch.cuda.max_memory_allocated()))
-                return ModelReply(text, self._id + '@' + self._revision, tuple(usage))
+                profile = self._id + '@' + self._revision
+                if self._adapter_run and task in self._adapter_tasks:
+                    profile += ':adapter:' + self._adapter_hash
+                return ModelReply(text, profile, tuple(usage))
             except QueryFault:
                 raise
             except (OSError, RuntimeError, ValueError):

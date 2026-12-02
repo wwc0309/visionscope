@@ -1,0 +1,29 @@
+{
+  "schema_version": "visionscope-case-v1",
+  "dataset_id": "visionscope-sft-v1",
+  "purpose": "sft",
+  "created_at": "2026-12-02T05:13:30.597589+00:00",
+  "collection_status": "complete",
+  "package_hash": "3d797392c3ac88fa57a6933944b90f771407b4ed270600c51d95005f03f1b7fc",
+  "sft_training_ready": true,
+  "case_count": 2632,
+  "accepted_count": 2632,
+  "split_counts": {
+    "train": 1899,
+    "dev": 370,
+    "test": 363
+  },
+  "task_counts": {
+    "generate": 1515,
+    "assess": 1117
+  },
+  "review_method": "model_assisted_and_program_checked",
+  "model_id": "Qwen/Qwen3-VL-8B-Instruct",
+  "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "parent_package_hash": "b4492c20a5e2298207be810345e0b08c63a992484167e08747cea5ef2270788d",
+  "partition_policy": "frozen_source_family_and_question_groups",
+  "quarantined_records_in_release": 0,
+  "assets": 1087,
+  "image_files": 992,
+  "hash_algorithm": "sha256-canonical-json-posix-paths-v1"
+}

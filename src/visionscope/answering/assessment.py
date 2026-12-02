@@ -30,6 +30,11 @@ class SemanticAssessor:
         if set(value) != {'findings'}:
             raise QueryFault('MODEL_OUTPUT_INVALID', '证据评估字段不符合契约。')
         try:
+            # Older base-model replies may omit the additive missing field.
+            if isinstance(value['findings'], list):
+                for finding in value['findings']:
+                    if isinstance(finding, dict):
+                        finding.setdefault('missing', [])
             record = decode_record(json.dumps({
                 'bundle_id': bundle.bundle_id, 'revision': bundle.revision, 'content_hash': bundle.content_hash,
                 'findings': value['findings'], 'model_profile': reply.model_profile,

@@ -17,8 +17,9 @@ src/visionscope/
   api/              # HTTP访问入口
   bootstrap.py      # 组件装配与生命周期
   cli.py            # 命令行入口
-training/           # 离线数据准备与生成侧LoRA
+training/           # 数据验收、评估/生成LoRA及断点恢复
 evaluation/         # 分层评测与实验运行
+data/sft/           # 冻结训练数据、必要图片、来源及分区
 docs/               # 架构、数据契约和模块规格
 ```
 
@@ -56,11 +57,13 @@ flowchart LR
 
 本地文件可通过命令行完成建库和问答，无需网页入口。小模型环境检查、本地/HTTP生成配置及用例命令见[离线验证指南](./docs/offline-validation.md)。
 
-小模型验证与正式SFT的数据来源、清洗规则和标准交付见[数据获取指南](./docs/data/README.md)。
+仓库包含2632条冻结SFT记录：训练1899条、开发370条、测试363条，支持assess/generate混合监督。来源、清洗与分区见[数据说明](./docs/data/README.md)。
 
 生成侧采用独立离线LoRA流程，支持固定证据转换、语言层参数训练、适配器保存重载与同基座配对评测，见[SFT运行指南](./docs/training-workflow.md)。
 
-将工程迁移到RTX 3060电脑时，可按[目标电脑训练步骤](./docs/gpu-training-setup.md)安装CUDA环境、传入数据、固定模型提交，并执行两步检查及小批试验。
+正式训练使用固定模型提交、独立配置和数据分区，支持检查点恢复与同基座前后对照；RTX PRO 5000 Blackwell操作见[正式训练流程](./docs/release-training.md)。
+
+目标电脑拉取仓库后，按[安装与训练步骤](./docs/release-training.md)创建环境、手动准备模型，在PyCharm右键运行run_training.py。
 
 回答前将原文、原图及计算结果组织为带来源和版本的实际证据。计算与全部操作数共同保留，按完整输入预算选择，再区分支持、缺项与冲突，见[最终证据流程](./docs/evidence-bundle.md)。
 
@@ -111,3 +114,15 @@ flowchart TD
 ## 开发环境
 
 Python 3.11 及以上，采用 `src` 包布局。模型推理、文档解析和存储通过独立适配器接入，离线训练与在线服务分别组织。
+
+## SFT验证与效果评测
+
+手动准备模型和数据后，可在PyCharm直接右键运行根目录run_training.py，串联数据/硬件检查、训练恢复和微调前后对照，见[PyCharm训练入口](./docs/pycharm-training.md)。入口不自动下载模型。
+
+已在RTX 3060 12GB上使用Qwen3-VL-2B-Instruct完成20步语言侧LoRA训练及独立进程重载评测。训练准入21条案例，其中14条含图片；检查集10条为5个任务的文字/图片配对。严格输出格式通过率由5/10提升到10/10，训练期间PyTorch记录的分配显存峰值约5.13GiB。该实验验证固定证据下的结构化输出遵循。
+
+正式候选为同模型族8B，训练规模与预算由目标显卡短跑及后续数据验收确定。数据收集区分真实来源和合成资料，保留清洗、来源家族隔离及逐条审核；格式见[正式数据交付契约](./docs/data/training-contract.md)。
+
+评测分开记录JSON语法、字段契约、引用ID、标注数值和单位，保留严格匹配；开放语义支持单独审核。输出包含原始逐题记录和可读answers.md，并提供完整查询评测入口，见[效果评测](./docs/evaluation.md)。
+
+[回答与训练分工](./docs/answering-training-contract.md) · [HTTP服务与来源接口](./docs/service-api.md)

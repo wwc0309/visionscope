@@ -1,5 +1,7 @@
 # answering：证据准备、充分性与回答
 
+证据判断支持question的partial及显式missing，组合层保留已支持结论并说明缺失项。线上与SFT任务的准确分工见[回答与训练契约](../answering-training-contract.md)。
+
 本模块把问题和候选资料转为有据回答。已接入规则/受限模型规划、实际证据准备、规则/语义评估、确定性格式化、模型生成及主张核对。application负责调用顺序与补取。[对象定义](../contracts.md)，实现接线见[查询与回答](../query-workflow.md)。
 
 ## 功能定义与效果

@@ -28,6 +28,10 @@ var/
 *.pt
 *.pth
 
+# Data authoring artifacts stay outside the frozen training release.
+data/staging/
+data/exports/
+
 # Local editor and operating system settings
 .idea/
 .vscode/

@@ -53,7 +53,8 @@ def tool_claims(bundle, decision) -> tuple[AnswerClaim, ...]:
 def allowed_findings(bundle, decision) -> dict:
     """只开放模型评估已支持的目标与证据，工具事实另走确定性格式化。"""
     validate_decision(decision, bundle)
-    return {finding.target: finding for finding in decision.semantic.findings if finding.status == 'supported'} if decision.semantic else {}
+    return {finding.target: finding for finding in decision.semantic.findings
+            if finding.status in {'supported', 'partial'}} if decision.semantic else {}
 
 
 def validate_claims(claims, bundle, decision) -> None:

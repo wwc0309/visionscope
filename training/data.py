@@ -71,7 +71,7 @@ class CasePackage:
         self.cases = [dict(c, case_file=p.name) for p in self.files for c in read_jsonl(p)]
         self._unique(self.cases, 'case_id')
         self._validate()
-        identity = {str(p.relative_to(self.root)): digest_file(p)
+        identity = {p.relative_to(self.root).as_posix(): digest_file(p)
                     for p in [self.root / 'sources.jsonl', self.root / 'assets.jsonl', *self.files]}
         self.content_hash = hashlib.sha256(canonical(identity).encode()).hexdigest()
 
@@ -134,6 +134,9 @@ class CasePackage:
             if mode == 'visual_only' and any(e['text'] for e in evidence.values()):
                 raise ValueError(f'Visual-only case contains text: {cid}')
             g = c['gold']
+            for fact in c.get('evaluation_facts', []):
+                from training.scoring import validate_fact
+                validate_fact(fact, list(evidence))
             if g['answer_status'] not in {'sufficient', 'partial', 'insufficient', 'conflict', 'uncertain'}:
                 raise ValueError('Unknown gold status')
             self._unique(g['claims'], 'claim_id')
@@ -145,7 +148,10 @@ class CasePackage:
                     raise ValueError('Invalid conflict citations')
             if g['answer_status'] == 'partial' and (not g['claims'] or not g['missing']):
                 raise ValueError(f'Partial requires claims and missing items: {cid}')
-            if c['generation_eligible'] and (not g['claims'] or g['answer_status'] not in {'sufficient', 'partial'}):
+            task = c.get('model_task', 'generate')
+            if task not in {'generate', 'assess'}:
+                raise ValueError('Unknown offline model task')
+            if task == 'generate' and c['generation_eligible'] and (not g['claims'] or g['answer_status'] not in {'sufficient', 'partial'}):
                 raise ValueError(f'Invalid generation eligibility: {cid}')
             for relative in c['truth_sidecar']:
                 resolve_asset(self.root, relative)
@@ -159,7 +165,7 @@ class CasePackage:
         return tuple(dict.fromkeys(aid for e in case['evidence'] for aid in e['asset_ids']
             if self.assets[aid]['media_type'].startswith('image/')))
 
-    def select(self, split: str, *, training: bool) -> tuple[list, dict]:
+    def select(self, split: str, *, training: bool, tasks=('generate',)) -> tuple[list, dict]:
         """筛选已验收生成案例；训练检查分区、文件角色和来源用途依据。"""
         if training and split not in {'train', 'smoke_train'}:
             raise ValueError('Training requires a training split')
@@ -168,7 +174,9 @@ class CasePackage:
             if c['split'] != split:
                 continue
             reason = None
-            if c['case_file'] in {'train_aux.jsonl', 'external_test.jsonl'}:
+            if c.get('model_task', 'generate') not in tasks:
+                reason = 'OTHER_MODEL_TASK'
+            elif c['case_file'] in {'train_aux.jsonl', 'external_test.jsonl'}:
                 reason = 'NON_GENERATION_FILE'
             elif c['review']['status'] != 'accepted':
                 reason = 'NOT_ACCEPTED'
@@ -213,14 +221,34 @@ class CasePackage:
         findings = [{'target': 'question', 'status': 'supported', 'evidence_ids': visible,
             'quotes': [{'evidence_id': e['evidence_id'], 'quote': e['text']}
                        for e in c['evidence'] if e['evidence_id'] in visible]}]
-        payload = canonical({'input': render_material_input(_SYSTEM, asdict(plan), groups, images),
-                             'allowed_findings': findings})
-        answer = canonical({'claims': [{k: claim[k] for k in ('target', 'text', 'evidence_ids')} for claim in claims]})
-        messages = model_messages('generate', payload, tuple(Path(p) for p in image_paths), wire=False)
-        return {'case_id': c['case_id'], 'family_id': c['family_id'], 'split': c['split'],
+        task = c.get('model_task', 'generate')
+        material = render_material_input(_SYSTEM, asdict(plan), groups, images)
+        payload = canonical({'input': material, 'targets': ['question']} if task == 'assess' else
+                            {'input': material, 'allowed_findings': findings})
+        if task == 'assess':
+            state = {'sufficient': 'supported', 'partial': 'partial', 'insufficient': 'missing',
+                     'conflict': 'conflict', 'uncertain': 'uncertain'}[c['gold']['answer_status']]
+            assessment = c['gold'].get('findings')
+            if not assessment:
+                raise ValueError('Assessment cases require verified findings')
+            if len(assessment) != 1 or assessment[0]['target'] != 'question' or assessment[0]['status'] != state:
+                raise ValueError('Assessment target/status differs from gold')
+            answer = canonical({'findings': assessment})
+        else:
+            answer = canonical({'claims': [{k: claim[k] for k in ('target', 'text', 'evidence_ids')} for claim in claims]})
+        messages = model_messages(task, payload, tuple(Path(p) for p in image_paths), wire=False)
+        record = {'case_id': c['case_id'], 'family_id': c['family_id'], 'split': c['split'],
             'package_hash': self.content_hash, 'input_hash': hashlib.sha256(canonical(messages).encode()).hexdigest(),
             'conditioning': 'fixed_evidence_oracle_support', 'messages': messages, 'answer': answer,
-            'image_paths': image_paths, 'evidence_ids': visible, 'gold': c['gold']}
+            'image_paths': image_paths, 'evidence_ids': visible, 'gold': c['gold'],
+            'task': task, 'question': c['question'], 'facts': c.get('evaluation_facts', []),
+            'visible_evidence': {e['evidence_id']: e['text'] or None for e in c['evidence']}}
+        if task == 'assess':
+            from training.scoring import diagnose
+            checked = diagnose(answer, record)
+            if not all(checked[k] for k in ('schema_valid', 'citation_ids_valid', 'quote_valid', 'status_exact')):
+                raise ValueError('Assessment gold does not match the actual visible evidence')
+        return record
 
 
 def encode_record(record: dict, processor, *, max_length: int, output_reserve: int,

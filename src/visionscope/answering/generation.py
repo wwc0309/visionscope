@@ -97,6 +97,7 @@ class AnswerComposer:
         if bundle.missing_required_images:
             missing.append('必要图片证据')
         if decision.semantic:
+            missing.extend(item for finding in decision.semantic.findings for item in finding.missing)
             conflicts.extend(finding.target for finding in decision.semantic.findings if finding.status == 'conflict')
         status = decision.status
         if status in {'sufficient', 'partial'}:

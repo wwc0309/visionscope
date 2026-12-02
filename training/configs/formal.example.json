@@ -1,0 +1,21 @@
+{
+  "model_id": "Qwen/Qwen3-VL-8B-Instruct",
+  "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "device": "cuda",
+  "cache_dir": "var/cache/huggingface",
+  "max_length": 4096,
+  "output_reserve": 768,
+  "min_pixels": 4096,
+  "max_pixels": 262144,
+  "max_images": 2,
+  "seed": 42,
+  "max_steps": 300,
+  "gradient_accumulation": 4,
+  "eval_steps": 25,
+  "checkpoint_steps": 25,
+  "learning_rate": 0.0001,
+  "lora_rank": 8,
+  "lora_alpha": 16,
+  "gradient_checkpointing": true,
+  "task_mode": "mixed"
+}

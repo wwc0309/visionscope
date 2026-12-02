@@ -128,7 +128,7 @@ domain.calculations新增TableRef、ResolvedCell、OperandResolution、ValueConv
 
 ## 6. 最终材料、判定与回答
 
-EvidenceGroup.sources与EvidenceImage.sources扩为文档/网页/附图来源联合类型。EvidenceDecision新增可选semantic，保存SemanticAssessment(bundle_id/revision/content_hash/findings/model_profile)；finding为target/status/evidence_ids/quotes，quote保存实际证据ID和逐字原文，图片quote为空。允许目标由规则状态确定，不能用模型覆盖明确工具阻断；合并后仍按当前bundle版本校验。
+EvidenceGroup.sources与EvidenceImage.sources扩为文档/网页/附图来源联合类型。EvidenceDecision新增可选semantic，保存SemanticAssessment(bundle_id/revision/content_hash/findings/model_profile)；finding为target/status/evidence_ids/quotes/missing，question支持partial状态且missing必须列出缺失子问；原子operation_N不使用partial。quote保存实际证据ID和逐字原文，图片quote为空。允许目标由规则状态确定，不能用模型覆盖明确工具阻断；合并后仍按当前bundle版本校验。
 
 domain.responses当前实现AnswerClaim(claim_id/target/text/evidence_ids/kind)、AnswerReference(evidence_id/sources)、AnswerResponse(query_id/execution_status/answer_status/answer/claims/references/missing/conflicts/technical_warnings/bundle_id/bundle_revision)、ErrorResponse(query_id/code/message/retryable/execution_status)及QueryResult(response/trace)。引用只来自实际入选材料；响应与内部trace分开交付。
 

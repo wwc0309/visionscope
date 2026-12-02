@@ -1,0 +1,7 @@
+{
+  "package_hash": "3d797392c3ac88fa57a6933944b90f771407b4ed270600c51d95005f03f1b7fc",
+  "compared": 2632,
+  "matches": 2632,
+  "method": "actual text/target and ordered image SHA-256 equality",
+  "parent_package_hash": "b4492c20a5e2298207be810345e0b08c63a992484167e08747cea5ef2270788d"
+}

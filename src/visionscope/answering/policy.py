@@ -90,10 +90,14 @@ def merge_assessment(bundle: EvidenceBundle, assessment: SemanticAssessment) -> 
     text = {g.evidence_id: g for g in bundle.groups if g.kind in {'document', 'web'}}
     images = {i.evidence_id: i for i in bundle.images}
     for finding in assessment.findings:
-        if (finding.status not in {'supported', 'missing', 'conflict', 'uncertain'}
+        if (finding.status not in {'supported', 'partial', 'missing', 'conflict', 'uncertain'}
                 or len(set(finding.evidence_ids)) != len(finding.evidence_ids)
                 or set(finding.evidence_ids) - (text.keys() | images.keys())
-                or (finding.status in {'supported', 'conflict'} and not finding.evidence_ids)):
+                or (finding.status in {'supported', 'partial', 'conflict'} and not finding.evidence_ids)
+                or not isinstance(finding.missing, tuple)
+                or any(not isinstance(x, str) or not x.strip() for x in finding.missing)
+                or (finding.status == 'partial' and (finding.target != 'question' or not finding.missing))
+                or (finding.status != 'partial' and finding.missing)):
             raise ValueError('Invalid semantic support or evidence identity')
         if finding.target.startswith('operation_'):
             index = int(finding.target[10:])
@@ -110,7 +114,7 @@ def merge_assessment(bundle: EvidenceBundle, assessment: SemanticAssessment) -> 
             elif quote.quote:
                 raise ValueError('An image reference must not invent an OCR quote')
             quoted.add(quote.evidence_id)
-        if finding.status in {'supported', 'conflict'} and quoted != set(finding.evidence_ids):
+        if finding.status in {'supported', 'partial', 'conflict'} and quoted != set(finding.evidence_ids):
             raise ValueError('Every supported reference needs a visible quote or image identity')
     states = {index: item.status for index, item in enumerate(bundle.supports)}
     for finding in assessment.findings:
@@ -119,7 +123,7 @@ def merge_assessment(bundle: EvidenceBundle, assessment: SemanticAssessment) -> 
     buckets = {status: tuple(i for i, state in states.items() if state == status)
                for status in ('supported', 'missing', 'conflict', 'uncertain')}
     if targets == ('question',):
-        status = {'supported': 'sufficient', 'missing': 'insufficient', 'conflict': 'conflict',
+        status = {'supported': 'sufficient', 'partial': 'partial', 'missing': 'insufficient', 'conflict': 'conflict',
                   'uncertain': 'uncertain'}[assessment.findings[0].status]
         if status == 'sufficient' and bundle.missing_required_images:
             status = 'partial'

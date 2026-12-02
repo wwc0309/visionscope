@@ -12,8 +12,9 @@ from pathlib import Path
 import time
 import unicodedata
 
-from training.data import CasePackage, canonical, digest_file, encode_record
+from training.data import CasePackage, canonical, encode_record
 from training.runtime import RunConfig, environment, load_components, move_batch
+from training.scoring import diagnose, summarize
 
 
 def score_claims(text: str, record: dict) -> dict:
@@ -57,16 +58,10 @@ def score_claims(text: str, record: dict) -> dict:
 def load_adapter(model, run: Path, config: RunConfig):
     """核对训练身份/文件哈希后，在新加载基座上重载冻结适配器。"""
     from peft import PeftModel
-    manifest = json.loads((run / 'run_manifest.json').read_text(encoding='utf-8'))
-    if manifest['status'] != 'completed' or manifest['config'] != asdict(config):
+    from visionscope.infrastructure.model_artifacts import adapter_manifest
+    manifest = adapter_manifest(run, config.model_id, config.revision)
+    if RunConfig(**manifest['config']) != config:
         raise ValueError('Adapter run is incomplete or uses a different configuration')
-    files = manifest['adapter_files']
-    if not files or not any(name.endswith('.safetensors') for name in files):
-        raise ValueError('Missing serialized adapter')
-    for name, digest in files.items():
-        path = (run / 'adapter' / name).resolve()
-        if not path.is_relative_to((run / 'adapter').resolve()) or digest_file(path) != digest:
-            raise ValueError('Adapter artifact hash mismatch')
     return PeftModel.from_pretrained(model, run / 'adapter', is_trainable=False).eval(), manifest
 
 
@@ -84,7 +79,11 @@ def generate_record(model, processor, record: dict, config: RunConfig) -> dict:
         torch.cuda.synchronize()
     start = time.monotonic()
     with torch.inference_mode():
-        ids = model.generate(**move_batch(batch, config.device), do_sample=False,
+        from copy import deepcopy
+        generation = deepcopy(model.generation_config)
+        generation.do_sample = False
+        generation.temperature, generation.top_p, generation.top_k = 1.0, 1.0, 50
+        ids = model.generate(**move_batch(batch, config.device), generation_config=generation,
             max_new_tokens=config.output_reserve, use_cache=True)
     if config.device == 'cuda':
         torch.cuda.synchronize()
@@ -93,9 +92,10 @@ def generate_record(model, processor, record: dict, config: RunConfig) -> dict:
     ends = {ends} if isinstance(ends, int) else set(ends or [])
     complete = bool(len(generated)) and int(generated[-1]) in ends
     text = processor.decode(generated, skip_special_tokens=True)
-    scores = score_claims(text, record) if complete else {
+    scores = score_claims(text, record) if complete and record.get('task', 'generate') == 'generate' else {
         'json_valid': False, 'citation_valid': False, 'claims_exact': False, 'citation_set_f1': 0.0}
-    return {'output': text, 'complete': complete, 'scores': scores, **stats,
+    return {'output': text, 'complete': complete, 'scores': scores,
+        'diagnostics': diagnose(text, record), 'task': record.get('task', 'generate'), **stats,
         'completion_tokens': len(generated), 'elapsed_seconds': time.monotonic()-start,
         'peak_cuda_bytes': torch.cuda.max_memory_allocated() if config.device == 'cuda' else None}
 
@@ -105,7 +105,8 @@ def run_evaluation(config: RunConfig, package: CasePackage, split: str, output: 
     """对同一批固定证据输出基线/适配器配对结果，拒绝已见训练家族。"""
     if split not in {'dev', 'test', 'smoke_dev', 'smoke_check', 'external_test'}:
         raise ValueError('Evaluation requires a held-out split')
-    cases, skipped = package.select(split, training=False)
+    tasks = ('generate', 'assess') if config.task_mode == 'mixed' else ('generate',)
+    cases, skipped = package.select(split, training=False, tasks=tasks)
     if not cases:
         raise ValueError('No accepted generation cases for evaluation')
     records = [package.materialize(c) for c in cases]
@@ -138,9 +139,12 @@ def run_evaluation(config: RunConfig, package: CasePackage, split: str, output: 
                     all_results[mode].append(result)
                     predictions.write(canonical(result) + '\n')
                     predictions.flush()
-        manifest['metrics'] = {mode: {key: sum(r['scores'][key] for r in rows)/len(rows)
+        manifest['metrics'] = {mode: {key: sum(r['scores'][key] for r in selected)/len(selected) if selected else None
             for key in ('json_valid', 'citation_valid', 'claims_exact', 'citation_set_f1')}
-            for mode, rows in all_results.items()}
+            for mode, rows in all_results.items() for selected in [[r for r in rows if r['task'] == 'generate']]}
+        manifest['diagnostics'] = {mode: {task: summarize([r for r in rows if r['task'] == task])
+            for task in tasks} for mode, rows in all_results.items()}
+        write_readable(output, records, all_results)
         manifest['status'] = 'completed'
     except BaseException as error:
         manifest.update(status='failed', error_type=type(error).__name__, error=str(error))
@@ -150,13 +154,32 @@ def run_evaluation(config: RunConfig, package: CasePackage, split: str, output: 
     return manifest
 
 
+def write_readable(output: Path, records: list, results: dict) -> None:
+    """保存可读问答与原始输出；仅展示，不把格式修复结果用于严格评分。"""
+    lines = ['# 固定证据回答对照', '', '原始数据见 predictions.jsonl；本文件不改变评分。', '']
+    for record in records:
+        lines += ['## ' + record['case_id'], '', record.get('question', ''), '',
+                  '**任务：** ' + record.get('task', 'generate'), '', '**标准输出：**',
+                  '```json', record['answer'], '```', '']
+        for mode, rows in results.items():
+            row = next(r for r in rows if r['case_id'] == record['case_id'])
+            lines += ['**' + mode + '：**', '```json', row['output'], '```', '']
+            try:
+                value = json.loads(row['output'])
+                if 'claims' in value:
+                    lines += ['\n'.join(c['text'] + ' [' + ', '.join(c['evidence_ids']) + ']' for c in value['claims']), '']
+            except (ValueError, TypeError, KeyError):
+                pass
+    (output / 'answers.md').write_text('\n'.join(lines), encoding='utf-8')
+
+
 def main():
     """运行独立进程重载及配对评测，基线可在训练前单独保存。"""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', type=Path, required=True)
     p.add_argument('--package', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--split', default='smoke_check')
+    p.add_argument('--split', default='dev')
     p.add_argument('--adapter-run', type=Path)
     p.add_argument('--allow-downloads', action='store_true')
     a = p.parse_args()

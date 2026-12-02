@@ -65,6 +65,7 @@ class RuntimeConfig:
     budget: EvidenceBudget = EvidenceBudget()
     model_backend: str = 'http'
     generation_device: str = 'cuda'
+    adapter_run: Path | None = None
 
     @classmethod
     def from_env(cls, root: Path):
@@ -84,7 +85,8 @@ class RuntimeConfig:
             model_api_key=os.environ.get('VISION_MODEL_API_KEY', ''),
             tavily_api_key=os.environ.get('TAVILY_API_KEY', ''), local_files_only=local == 'true',
             device=os.environ.get('VISION_DEVICE', 'cpu'), model_backend=backend,
-            generation_device=os.environ.get('VISION_GENERATION_DEVICE', 'cuda'))
+            generation_device=os.environ.get('VISION_GENERATION_DEVICE', 'cuda'),
+            adapter_run=Path(os.environ['VISION_ADAPTER_RUN']).resolve() if os.environ.get('VISION_ADAPTER_RUN') else None)
 
 
 @dataclass(frozen=True)
@@ -110,8 +112,10 @@ def build_model(config: RuntimeConfig, assets):
     if config.model_backend == 'local':
         return LocalQwenJsonModel(assets, counter, model_id=config.model_name,
             revision=config.processor_revision, cache_dir=cache, device=config.generation_device,
-            local_files_only=config.local_files_only)
+            local_files_only=config.local_files_only, adapter_run=config.adapter_run)
     if config.model_backend == 'http':
+        if config.adapter_run:
+            raise ValueError('VISION_ADAPTER_RUN is only supported by the local backend')
         return ChatCompletionsModel(base_url=config.model_base_url, model=config.model_name,
             api_key=config.model_api_key, assets=assets, counter=counter, counter_profile=counter.profile)
     raise ValueError('Unknown generation backend')

@@ -1,0 +1,109 @@
+{
+  "package_hash": "3d797392c3ac88fa57a6933944b90f771407b4ed270600c51d95005f03f1b7fc",
+  "total_cases": 2632,
+  "splits": {
+    "dev": {
+      "accepted_usable": 370,
+      "skipped": {},
+      "tasks": {
+        "generate": 210,
+        "assess": 160
+      },
+      "states": {
+        "sufficient": 215,
+        "partial": 75,
+        "insufficient": 32,
+        "conflict": 32,
+        "uncertain": 16
+      },
+      "domains": {
+        "educational": 20,
+        "technical": 350
+      },
+      "origins": {
+        "real": 247,
+        "synthetic": 8,
+        "mixed": 115
+      },
+      "families": 15,
+      "image_cases": 146,
+      "assessment_states": [
+        "conflict",
+        "insufficient",
+        "partial",
+        "sufficient",
+        "uncertain"
+      ]
+    },
+    "test": {
+      "accepted_usable": 363,
+      "skipped": {},
+      "tasks": {
+        "generate": 203,
+        "assess": 160
+      },
+      "states": {
+        "sufficient": 205,
+        "partial": 78,
+        "insufficient": 32,
+        "conflict": 32,
+        "uncertain": 16
+      },
+      "domains": {
+        "technical": 355,
+        "business": 8
+      },
+      "origins": {
+        "real": 241,
+        "synthetic": 8,
+        "mixed": 114
+      },
+      "families": 14,
+      "image_cases": 143,
+      "assessment_states": [
+        "conflict",
+        "insufficient",
+        "partial",
+        "sufficient",
+        "uncertain"
+      ]
+    },
+    "train": {
+      "accepted_usable": 1899,
+      "skipped": {},
+      "tasks": {
+        "generate": 1102,
+        "assess": 797
+      },
+      "states": {
+        "sufficient": 1123,
+        "partial": 377,
+        "insufficient": 160,
+        "conflict": 159,
+        "uncertain": 80
+      },
+      "domains": {
+        "technical": 1899
+      },
+      "origins": {
+        "real": 1272,
+        "synthetic": 16,
+        "mixed": 611
+      },
+      "families": 77,
+      "image_cases": 748,
+      "assessment_states": [
+        "conflict",
+        "insufficient",
+        "partial",
+        "sufficient",
+        "uncertain"
+      ]
+    }
+  },
+  "cross_split_duplicate_inputs": 0,
+  "missing_assessment_states": [],
+  "candidate_count": 0,
+  "release_ready": true,
+  "review_scope": "structure_and_coverage_only; semantic review and domain-scale acceptance remain explicit"
+}

@@ -97,6 +97,7 @@ class SemanticFinding:
     status: str
     evidence_ids: Tuple[str, ...]
     quotes: Tuple[EvidenceQuote, ...]
+    missing: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

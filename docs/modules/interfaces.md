@@ -1,50 +1,13 @@
-# API、Web与CLI：访问入口
+# API与CLI：访问入口
 
-状态：设计。三个入口复用application用例，前端/路由不另写检索、计算或模型流程。[公共响应契约](../contracts.md)定义结果语义。
+HTTP和CLI复用application用例，入口不另写检索、计算或模型逻辑。网页可视化后续接入现有API。
 
-交付顺序采用离线核心优先：先用Python用例及薄脚本完成文件建库、查询和训练验证，再建设HTTP与网页展示。API/UI不是SFT或核心问答验证的前置依赖；后续入口复用已验证业务实现。
+CLI提供doctor/documents/status、ingest/ask/verify-file及model-check。HTTP提供带工作区Bearer认证的同步上传、任务查询、附图、问答和实际来源读取。
 
-CLI已接入doctor/documents/status、ingest/ask/verify-file及model-check，支持python -m visionscope。真实生成可选local或http后端；命令、版本配置、显式下载和验证边界见[离线指南](../offline-validation.md)。HTTP与网页仍是后续访问入口。
+## 流程与契约
 
-## 功能与效果
+上传：文件限制与认证 → 临时接收 → IngestWorkflow → 构建发布结果。查询：可信工作区范围 → QueryRequest → QueryWorkflow → 公开AnswerResponse或ErrorResponse。来源：已保存查询的实际引用 → SourceService → 已授权图片或公开URL。
 
-用户可以上传资料、查看进度、选择可查询文档、输入问题/附图、选择是否联网、阅读答案与打开实际来源。CLI支持同样核心能力以便脚本和复现。网页以清楚可用为目标，不要求复杂前端框架。
+API的准确路由、输入输出与单进程部署命令见[HTTP服务](../service-api.md)。内部trace保留在var/queries，不直接返回浏览器。错误不暴露内部路径或密钥。
 
-## API契约
-
-| 接口 | 输入 | 输出与效果 |
-|---|---|---|
-| POST /api/documents | multipart：file、可选target_doc_id、允许的profile_id、idempotency_key | 202含doc/build/job标识；复用已发布构建可200。只有发布后可查询 |
-| GET /api/jobs/{job_id} | 任务身份/访问范围 | 任务状态、阶段进度、解析摘要、错误；不虚构精确剩余时长 |
-| GET /api/documents | 当前可访问范围 | 文档显示名、活动构建、质量、可查询状态 |
-| POST /api/query | multipart：question、doc_ids的JSON数组、source_mode、可选image/profile_id | 成功200 AnswerResponse；技术失败ErrorResponse |
-| GET /api/sources/{reference_id} | 本次响应给出的opaque引用ID及访问身份 | 对应页/区域、表格格值、网页片段或计算操作数，校验查询/文档范围 |
-| GET /api/traces/{query_id} | 受限调试访问 | 安全的阶段材料/用量/耗时；公网默认不对匿名开放 |
-| GET /health | 无模型输入 | 基础服务与配置组件状态；不因健康探测下载全部模型 |
-
-multipart便于问题与图片同传；doc_ids不是逗号分隔随意字符串，JSON解析错误给出明确字段原因。客户端不能指定本机资源路径、任意模型端点或未允许profile。
-
-请求层建议：字段不符422、来源不存在/不可见404、无可用构建409、体积超限413、服务配额429；依赖完全不可用503、上游错误502、超时504。具体映射在实现测试锁定。证据不足是正常业务200，不当成服务器异常；有部分有据答案时200并degraded/警告，不掩盖故障。
-
-## 网页流程
-
-1. 加载文档列表和基础服务状态，默认local_only，用户明确开启联网。
-2. 上传后显示job轮询状态，published后允许勾选；失败显示安全错误与重试入口。
-3. 选择一份/多份资料，输入问题，可附图；空选择不等于全库。仅用户图或web_allowed时允许相应无文档查询。
-4. 提问期间展示忙碌/超时/取消状态，不把正在计算画成已成功回答；初期JSON一次性返回，不先做复杂流式协议。
-5. 展示答案、部分可答/缺项/冲突，以及技术警告；引用跟随实际主张，点击可看页/区域或网页来源/日期，计算显示操作数与公式。
-6. 可展开本次公开搜索词与来源类型；诊断不显示隐藏推理。文本、文件名、模型输出和网页片段作为内容安全渲染，不当任意HTML执行。
-
-## CLI与服务装配
-
-拟定命令为ingest、documents、query、evaluate的薄入口，正式名字在pyproject入口锁定。CLI调用同一IngestWorkflow/QueryWorkflow；调试输出与机器JSON分别控制，错误有非零退出码。evaluation命令只包装离线入口，不在CLI重写指标。
-
-FastAPI提供静态web，同源调用降低演示复杂度。bootstrap统一组装组件，入口不每次构造新模型。同步重任务交给受限工作器/线程；async路由并不自动加速推理。
-
-## 访问与验收
-
-默认本机单用户。公开部署时采用最小演示访问控制、上传/请求/模型额度限制，来源读取按同一访问范围校验；仅隐藏前端按钮不算权限。上传校验类型、大小、页数及安全文件名，原名不作为文件系统路径。
-
-验收包括上传到发布再查询的完整操作、任务失败、选择A不能读B、联网默认关闭、附图上传、部分/冲突显示、来源越界、畸形doc_ids、重复请求、超时及安全渲染。相同QueryRequest经CLI和API使用相同业务流程，差异只在表示层。
-
-职责摘要：本模块设计上传、查询和证据展开的轻量入口，将任务状态和回答边界清楚展示给使用者，并通过共享用例保持网页、API与脚本行为一致。
+一个令牌对应一个受信工作区，重任务串行执行。未来多用户入口需要显式身份与文档授权设计，不能将客户端doc_ids直接作为权限。

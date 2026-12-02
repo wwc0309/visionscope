@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "visionscope"
-version = "0.1.0"
+version = "0.2.0"
 description = "Multimodal retrieval-augmented question answering for PDF and image documents."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,7 @@ encoding = ["torch==2.9.1", "transformers==4.57.6", "tokenizers==0.22.2", "huggi
 indexing = ["jieba==0.42.1"]
 generation = ["torch==2.9.1", "torchvision==0.24.1", "transformers==4.57.6", "tokenizers==0.22.2", "huggingface-hub==0.36.2", "Pillow==13.0.0"]
 training = ["peft==0.17.1", "accelerate==1.11.0"]
+api = ["fastapi==0.165.0", "uvicorn==0.55.0", "python-multipart==0.0.34", "starlette==1.10.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
