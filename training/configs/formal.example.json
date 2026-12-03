@@ -9,7 +9,7 @@
   "max_pixels": 262144,
   "max_images": 2,
   "seed": 42,
-  "max_steps": 300,
+  "max_steps": 950,
   "gradient_accumulation": 4,
   "eval_steps": 25,
   "checkpoint_steps": 25,

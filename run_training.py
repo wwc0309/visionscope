@@ -13,8 +13,10 @@ PROFILE = 'formal'
 EXPERIMENT_NAME = 'run1'
 # 首次正式实验先执行两步短跑；同一实验已有兼容的成功记录时复用。
 RUN_PROBE = True
-# 日常训练仅评测开发集；配置冻结后再显式启用最终测试集。
-EVALUATE_TEST = False
+# 根据通过准入的训练样本数和梯度累积计算优化器步数。
+TRAINING_EPOCHS = 2.0
+# 训练结束后执行最终测试；训练过程只用开发集选择最佳适配器。
+EVALUATE_TEST = True
 
 
 def main() -> int:
@@ -24,7 +26,10 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s', datefmt='%H:%M:%S')
     from training.experiment import ExperimentSettings, run_experiment
     try:
-        result = run_experiment(ExperimentSettings(PROFILE, EXPERIMENT_NAME, RUN_PROBE, EVALUATE_TEST), root=root)
+        result = run_experiment(ExperimentSettings(
+            profile=PROFILE, name=EXPERIMENT_NAME, run_probe=RUN_PROBE,
+            evaluate_test=EVALUATE_TEST, training_epochs=TRAINING_EPOCHS,
+        ), root=root)
     except KeyboardInterrupt:
         print('\n运行已停止；已提交检查点保留，再次运行可尝试恢复。', flush=True)
         return 130
@@ -32,7 +37,10 @@ def main() -> int:
         logging.exception('实验运行未完成')
         print(f'\n运行未完成：{error}\n已创建实验目录时，完整错误同时保存在error.txt。', flush=True)
         return 1
-    print(f"\n训练与评测完成。可读报告：{result['answers']}", flush=True)
+    print(f"\n训练与评测完成。回传整个目录：{result['output']}", flush=True)
+    print(f"开发集问答报告：{result['answers']}", flush=True)
+    if result['test_answers']:
+        print(f"测试集问答报告：{result['test_answers']}", flush=True)
     return 0
 
 

@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, replace
 import gc
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -23,10 +24,13 @@ class ExperimentSettings:
     name: str = 'run1'
     run_probe: bool = True
     evaluate_test: bool = False
+    training_epochs: float = 2.0
 
     def __post_init__(self):
         if self.profile != 'formal' or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}', self.name):
             raise ValueError('当前发布版使用formal配置；实验名只用字母、数字、点、横线或下划线。')
+        if not math.isfinite(self.training_epochs) or self.training_epochs <= 0:
+            raise ValueError('训练轮数必须是大于零的有限数值。')
 
 
 @contextmanager
@@ -132,6 +136,27 @@ def run_experiment(settings: ExperimentSettings, *, root: Path) -> dict:
                     or manifest.get('package_hash') != package.content_hash):
                 raise ValueError('当前数据修订版尚未通过实验准入，或数据已变化，请刷新数据验收报告。')
             train_split, dev_split, test_split = 'train', 'dev', 'test'
+            tasks = ('generate', 'assess') if config.task_mode == 'mixed' else ('generate',)
+            train_cases = package.select(train_split, training=True, tasks=tasks)[0]
+            if not train_cases:
+                raise ValueError('当前任务没有通过准入的训练样本。')
+            # 训练循环的微批固定为1，累积完整批次后才进行一次优化器更新。
+            steps = math.ceil(len(train_cases) * settings.training_epochs / config.gradient_accumulation)
+            config = replace(config, max_steps=steps)
+            state['training_budget'] = {
+                'train_examples': len(train_cases), 'requested_epochs': settings.training_epochs,
+                'micro_batch_size': 1, 'gradient_accumulation': config.gradient_accumulation,
+                'optimizer_steps': steps, 'sample_draws': steps * config.gradient_accumulation,
+                'effective_epochs': steps * config.gradient_accumulation / len(train_cases),
+            }
+            state['config'] = asdict(config)
+            effective_path = output / 'config.json'
+            if (effective_path.exists()
+                    and json.loads(effective_path.read_text(encoding='utf-8')) != asdict(config)):
+                raise ValueError('已有实验的生效配置不同，请更换EXPERIMENT_NAME以保留旧结果。')
+            atomic_json(effective_path, asdict(config))
+            print(f'训练样本 {len(train_cases)} 条，目标 {settings.training_epochs:g} 轮，'
+                  f'梯度累积 {config.gradient_accumulation}，共 {steps} 个优化器步骤。', flush=True)
             stage('model', '[2/5] 检查手动下载的本地模型文件，不访问网络。')
             try:
                 snapshot = model_snapshot(config.model_id, config.revision, Path(config.cache_dir))
@@ -151,7 +176,6 @@ def run_experiment(settings: ExperimentSettings, *, root: Path) -> dict:
                 train_or_reuse(probe, package, output / 'probe', train_split, dev_split)
                 release_memory()
             stage('training', '[4/5] 执行训练；开发集损失用于选择最佳适配器。')
-            atomic_json(output / 'config.json', asdict(config))
             train_or_reuse(config, package, output / 'training', train_split, dev_split)
             release_memory()
             stage('evaluation', '[5/5] 重新加载适配器，对比原模型与微调模型。')
@@ -164,7 +188,8 @@ def run_experiment(settings: ExperimentSettings, *, root: Path) -> dict:
             if settings.evaluate_test:
                 run_evaluation(config, package, test_split, evaluated / 'test', adapter_run=output / 'training')
                 release_memory()
-            state.update(status='completed', answers=str(evaluated / 'dev/answers.md'),
+            state.update(status='completed', output=str(output), answers=str(evaluated / 'dev/answers.md'),
+                test_answers=str(evaluated / 'test/answers.md') if settings.evaluate_test else None,
                 test_evaluated=settings.evaluate_test, evaluation=str(evaluated))
             atomic_json(output / 'experiment.json', state)
             (output / 'error.txt').unlink(missing_ok=True)
