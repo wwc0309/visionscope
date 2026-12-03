@@ -1,28 +1,19 @@
 # VisionScope 系统架构与模块协作
 
-架构版本 V5.1，更新于2026-11-29。[模块实施规格索引](./modules/README.md)定义各组件职责，[公共数据契约](./contracts.md)统一字段与状态。代码已接入文件资源与构建登记、PDF页面准备、版面检测、区域OCR与转录核对、几何阅读顺序、原生及视觉表格结构恢复，以及格级转录、配置选择、局部质量规范化与表格行组/视觉表示、统一区域准备、续表候选、正文与通用视觉表示，以及完整PreparedDocument组装及规范材料事务保存/恢复；其余组件按下列协作协议逐步接入。
+更新于2026-12-04。[模块实施规格索引](./modules/README.md)定义各组件职责，[公共数据契约](./contracts.md)统一字段与状态；[文档导航](./README.md)提供操作与专题入口。
 
 ## 1. 架构决定
 
-表格固定工具已收口，包括查值、差额、集合、比率/增减率和百分点，统一校验及来源/精度记录。下一阶段进入公共证据准备/充分性与回答，见[完整表格链路](./table-tools-guide.md)。
+当前工程已连接文件接收、页面与版面准备、区域OCR、规范表格与分块、BGE/CLIP编码、SQLite材料与索引、活动构建发布及固定快照。查询通过混合召回、加权RRF、文本重排和关联取证，进入表格工具、最终证据、充分性判断与带来源回答；显式允许时可补充网页证据。API、CLI与React网页复用这些应用用例。
 
-表格工具提供显式逐需求跨表绑定、selected/table集合核验及全套固定操作，统一记录除法舍入、极值并列、分母与百分比口径。见[跨表与集合工具](./table-collections.md)和[完整计算链路](./table-tools-guide.md)。
+关键协作入口：
 
-规范表格的唯一选格、lookup及同表difference已接入固定快照，原格/单位/口径校验后用Decimal计算并保留换算链与出处。跨表对齐与集合运算沿后续工具阶段接入。见[表格选格与计算](./table-calculation.md)。
+- 建库与发布：[文档准备](document-preparation.md)、[编码](encoding-pipeline.md)、[持久索引](index-storage.md)、[发布快照](publication-snapshots.md)。
+- 候选到回答：[混合召回](hybrid-retrieval.md)、[重排](reranking.md)、[关联取证](evidence-expansion.md)、[问题规划](query-planning.md)、[证据组装](evidence-bundle.md)、[查询主流程](query-workflow.md)。
+- 表格工具：[完整链路](table-tools-guide.md)、[查值计算](table-calculation.md)、[跨表集合](table-collections.md)。
+- 外部入口：[HTTP服务](service-api.md)、[网页](../frontend/README.md)、[命令行](offline-validation.md)；运行准备见[环境与模型](setup.md)。
 
-问题需求规划已接入明确查值/有方向差额规则，选择条件引用问题原文，歧义和语义规划分开交付。具体表格绑定、计算及证据充分性沿后续步骤执行。见[问题规划](./query-planning.md)。
-
-排序后已接同快照表格结构关联取证，按连续行边界及唯一表图、3锚点/6新增块预算交付来源关系，不递归扩散或推断未确认续表。问题需求/工具与最终证据选择沿后续流程接入。见[关联取证](./evidence-expansion.md)。
-
-文本重排与视觉子池已接入：最多20个完整句对评分，CLIP区域图/页图在各池TopK前过滤并以8/2起点分配；RankedRetrievalResult分开保留文字、未评分材料和视觉候选。关联补取与最终证据准备继续按后续流程推进。见[重排流程](./reranking.md)。
-
-文字问题的三路初召回与加权RRF已接入发布快照，按15/20/10配置交付原块及路线轨迹；文本重排、视觉子池及关联补取沿后续排序阶段接入。见[初召回流程](./hybrid-retrieval.md)。
-
-构建发布及固定快照已接入：校验后原子切换活动版本，SnapshotReader按已登记构建及当前权限读取材料/索引/资源，不随上传改变既有查询。见[发布与查询快照](./publication-snapshots.md)。
-
-索引草稿已接入同库向量/词项事务保存及按构建单路读取，向量采用float32 BLOB，关键词使用固定jieba词典及BM25；活动版本发布与查询快照沿后续流程接入。详见[索引保存与搜索](./index-storage.md)。
-
-编码入口已接入`DocumentEncoder`与BGE/Chinese-CLIP适配器，分块使用真实tokenizer、编码重新核对完整预算，交付带空间身份的同构建向量；索引保存与发布按后续流程接入。具体见[编码流程](./encoding-pipeline.md)。
+这里的“已连接”描述源码调用关系，不代表全部预训练权重、真实联网供应商或目标GPU环境已完成效果验证。模块规格中的验收条件与实际报告分开阅读。API当前是单工作区、单进程，上传同步建库并持久保存任务状态，没有异步队列；网页会话也不代表服务端长期记忆。
 
 VisionScope 是独立工程，采用模块化单体：一套应用按职责拆分包，默认在本机以一个服务运行，OCR等组件确有依赖冲突时才使用独立工作进程。第一版无需拆成微服务或引入分布式队列。
 
@@ -71,7 +62,7 @@ flowchart TD
 | `tools` 查询工具 | 规范表格查值/有限计算；公开网络搜索与网页证据整理 | 受限操作+指定表格/公开查询词 → 派生证据或工具错误 | 表格与联网子工具互不依赖；不自行返回面向用户的最终回答 |
 | `answering` 证据与回答 | 查询需求解析、最终材料选择/预算、充分性判断、生成、引用/数值支持检查 | 问题+候选及工具证据+预算 → 材料/判定/回答 | 内部拆成小组件；不自行上传、重建索引或无限调用搜索 |
 | `infrastructure` 外部适配 | OCR/版面模型、文本/视觉模型、向量/重排、SQLite、文件资源、BM25索引、HTTP搜索客户端的具体接入 | 约定接口 → 第三方实际实现 | 不决定业务回答状态、不编排主流程；同一模型不在多模块重复实现加载 |
-| `api` 与 `web` 访问入口 | 请求校验、文件接收、任务/来源接口、网页交互与错误展示 | HTTP/UI → 应用用例 | 不把业务算法写在路由或前端；CLI复用相同应用用例 |
+| `api` 与 `frontend` 访问入口 | 请求校验、文件接收、任务/来源接口、网页交互与错误展示 | HTTP/UI → 应用用例 | 不把业务算法写在路由或前端；CLI复用相同应用用例 |
 
 这些是职责包，不代表第一版要给每个概念新增一层类。内部初期用少数清晰函数/类完成；只有确实需要替换外部组件的地方才定义适配接口。
 
@@ -183,49 +174,41 @@ API/CLI输入：问题、文档范围、可选附图、联网模式
 7. 一个组件的模型超时/SDK异常转换成可识别错误；是否重试和最终怎么呈现由应用策略决定。
 8. 用户身份/来源访问约束在入口和仓储读取边界校验，不能只靠前端隐藏路径。
 
-## 9. 拟定目录
+## 9. 当前目录
 
-以下是设计，不要求现在创建全部空文件。
+以下列出实际工程入口；`var`是运行产物，默认忽略提交。
 
 ```text
-visionscope/                     # 独立仓库根目录
+visionscope/
   README.md
-  pyproject.toml                 # 独立安装、依赖与命令
+  pyproject.toml
   .env.example  .gitignore
-  LICENSE                        # 自有代码许可：公开前确定
-  THIRD_PARTY_NOTICES.md          # 实际采用的第三方代码与资源说明
-  configs/
-  docs/
-    architecture.md
-    contracts.md
-    modules/                     # 各模块功能/流程/接口/验收规格
-    getting-started.md
-    data-and-evaluation.md
-    deployment.md
+  LICENSE
+  docs/                          # 使用指南、架构、契约与模块规格
   src/visionscope/
-    domain/                      # types/status/ports
-    application/                 # ingest_workflow/query_workflow
-    ingestion/                   # pages/layout/tables/chunking
-    knowledge/                   # builds/indexing/snapshots
-    retrieval/                   # routes/fusion/reranking/expansion
+    domain/                      # 公共对象、状态与接口
+    application/                 # ingest/query/source用例
+    ingestion/                   # 页面、区域、表格与分块
+    knowledge/                   # 构建、索引与快照
+    retrieval/                   # 多路召回、融合、重排与扩展
     tools/
-      tables/                    # 格值选择、单位与有限运算
-      web/                       # 搜索/正文/网页来源
-    answering/                   # planning/context/policy/generation/citations
-    infrastructure/              # 模型、OCR、存储、索引与HTTP适配
-    api/                         # HTTP路由与响应映射
-    bootstrap.py                 # 启动时装配实际组件
-    cli.py
-  web/                           # 轻量静态页面
-  training/                      # 数据准备、LoRA、适配器比较
-  evaluation/                    # 分层计分与消融
-  scripts/                       # 数据下载/运行的薄入口
-  tests/                         # 必要功能回归与集成测试
-    fixtures/                    # 允许公开的小型自制样例
-  var/                           # 原文件、数据库、缓存、运行输出，忽略提交
+      tables/                    # 有限选格、单位与计算
+      web/                       # 网页证据工具
+    answering/                   # 规划、材料、充分性与生成核对
+    infrastructure/              # 模型、OCR、存储与HTTP适配
+    api/                         # HTTP入口与网页资源访问
+    bootstrap.py                 # 运行配置与组件装配
+    cli.py                       # 命令行入口
+  frontend/                      # React网页、构建配置与锁文件
+  training/                      # 独立数据准入、LoRA与适配器操作
+  evaluation/                    # 分层计分与比较工具
+  data/sft/                      # 固定证据数据及配套清单
+  run_web.py                     # 同源网页/API启动器
+  run_training.py                # 训练操作入口
+  var/                           # 数据库、原文件、缓存与运行输出
 ```
 
-`scripts`只包装正式模块，不能出现脚本里另写一份检索器的情况。训练大依赖按独立环境/可选依赖安装，不让只跑网页的人必须安装整套训练工具链。包内部使用正常导入，配置相对项目/配置目录解析，支持在另一台机器克隆后运行。
+训练依赖按可选组安装，只运行网页不必安装整套训练工具链。包内部使用正常导入，模型缓存和持久材料跟随显式工作区，运行不依赖旧项目或个人学习目录。每个模块的输入输出和验收条件见[模块规格](modules/README.md)。
 
 ## 10. 参考代码如何利用
 

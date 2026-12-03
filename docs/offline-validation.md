@@ -26,18 +26,18 @@ doctor只报告依赖版本、CUDA和实际显存，不加载权重或发网络�
 
 完整离线环境使用ocr、encoding、indexing、generation可选依赖，例如`python -m pip install -e ".[ocr,encoding,indexing,generation]"`。GPU机器先按[PyTorch官方安装说明](https://pytorch.org/get-started/previous-versions/)选择与驱动兼容的CUDA构建；本项目对应torch 2.9.1与torchvision 0.24.1。仅满足包版本不表示已安装CUDA版本，仍需doctor核对。
 
-生成后端支持local与http。local默认候选为Qwen3-VL-2B-Instruct，在进程内真实加载模型；http沿用兼容模型服务接口。环境变量模板见根目录.env.example，程序不自动读取.env文件。
+生成后端支持local与http。CLI未设置模型环境变量时默认候选为Qwen3-VL-2B-Instruct，适合小模型验证；根目录.env.example示例使用8B，两者需显式选择并匹配processor。local在进程内加载模型，http使用兼容模型服务接口。程序不自动读取.env文件；文件清单、缓存、固定版本和完整环境示例见[环境与模型准备](setup.md)。
 
 ```powershell
 $env:VISION_MODEL_BACKEND = "local"
 $env:VISION_MODEL_NAME = "Qwen/Qwen3-VL-2B-Instruct"
 $env:VISION_PROCESSOR_ID = "Qwen/Qwen3-VL-2B-Instruct"
-$env:VISION_PROCESSOR_REVISION = "<模型仓库的40位固定commit>"
+$env:VISION_PROCESSOR_REVISION = "89644892e4d85e24eaac8bacfd4f463576704203"
 $env:VISION_DEVICE = "cpu"
 $env:VISION_GENERATION_DEVICE = "cuda"
 ```
 
-revision须替换为所选模型仓库实际存在的固定提交，可在[模型版本记录](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/commits/main)查看。生成模型与processor使用同一提交，BGE/CLIP仍沿用各自固定版本。不要使用示意字符串或把main当作不可变版本。
+上例为2B固定提交。若切换模型，需同步配置其模型身份、processor和实际固定提交；生成模型与processor使用同一版本，BGE/CLIP仍沿用各自固定版本。不要使用示意字符串或把main当作不可变版本。
 
 VISION_DEVICE控制OCR/检索/重排，VISION_GENERATION_DEVICE只控制本地生成。开发GPU显存较小时可将前者留在CPU；两种设备的速度分别记录。运行环境需安装匹配驱动的CUDA版PyTorch，doctor中cuda_available为false时不能据此验证CUDA推理。
 
@@ -57,7 +57,7 @@ model-check执行一次真实JSON模型调用，检查完整模板、可选图�
 
 verify-file在同一运行实例中完成建库与问答，输出两部分结果。明确查数题可直接使用工具格式化而无需生成调用；检查生成链路时应增加开放解释或图意题，在trace中确认model.generate/model.verify调用及实际引用。检查execution_status、warnings和各路线状态，明确BM25降级与完整混合检索的区别。退出码0表示用例完成，不表示答案质量已评测。
 
-CLI属于本地工作区操作者入口，按文件系统已有访问权限读取本地登记，--doc仍要求明确选择。未来HTTP入口应提供独立可信授权范围，不能把客户端doc_ids当作权限。附图通过`ask --image`登记到本地会话；网页只在显式`--web`时允许，公开检索词可用--public-query指定。
+CLI属于本地工作区操作者入口，按文件系统已有访问权限读取本地登记，--doc仍要求明确选择。现有[HTTP入口](service-api.md)使用单工作区Bearer认证与可信范围，不能把客户端doc_ids当作权限。附图通过`ask --image`登记到本地会话；联网只在显式`--web`时允许，公开检索词可用--public-query指定。
 
 ## 任务、复用与更新
 
@@ -89,4 +89,4 @@ LocalQwenJsonModel与HTTP后端共用JSON任务提示和模型消息构造，使
 
 离线集成验证覆盖实际自制PDF、原生表格、SQLite材料/索引/发布、文件到带引用500g答案、重复复用、失败恢复、版本冲突、任务互斥及CLI接线。版面/OCR、向量、排名与部分计数使用明确夹具时单独记录，不视为预训练模型质量结果。
 
-本地后端机制以明确CPU张量夹具检查模板、生成参数、无梯度、EOS、用量、超限和取消；实际GPU上的模型检查应在具备所需缓存与CUDA环境的设备执行。训练数据、SFT和网页不属于本节交付。
+本地后端机制以明确CPU张量夹具检查模板、生成参数、无梯度、EOS、用量、超限和取消；实际GPU上的模型检查应在具备所需缓存与CUDA环境的设备执行。本节介绍CLI与文件链路；训练操作见[正式训练](release-training.md)，网页见[Web说明](../frontend/README.md)，不能据本节验证范围推断其他模块未接入或已实测。

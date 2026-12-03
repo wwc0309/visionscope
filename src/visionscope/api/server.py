@@ -175,8 +175,9 @@ def create_app(config=None, *, runtime=None, token=None) -> FastAPI:
         return JSONResponse(response, status_code=200 if response.get('execution_status') != 'failed' else 422)
 
     @app.get('/api/queries/{query_id}/references/{evidence_id}/{source_index}')
-    def reference(query_id: str, evidence_id: str, source_index: int, owner=Depends(authorize)):
-        """从已保存回答中的实际引用解析来源；不接受任意路径或外部URL。"""
+    def reference(query_id: str, evidence_id: str, source_index: int,
+                  view: Literal['source', 'page'] = 'source', owner=Depends(authorize)):
+        """解析实际引用；可选择该引用的整页图，不接受任意页码、路径或URL。"""
         if not re.fullmatch(r'query_[0-9a-f]{32}', query_id) or source_index < 0:
             raise HTTPException(400, 'Invalid reference identity')
         from visionscope.infrastructure.prepared_codec import decode_record
@@ -191,9 +192,15 @@ def create_app(config=None, *, runtime=None, token=None) -> FastAPI:
         cls = {'document': DocumentSourceRef, 'user_image': UserImageSourceRef, 'web': WebSourceRef}[source['source_kind']]
         ref = decode_record(json.dumps(source), cls)
         snapshot = decode_record(json.dumps(artifact['snapshot']), KnowledgeSnapshot) if artifact['snapshot'] else None
-        resolved = runtime.sources.resolve(ref, snapshot=snapshot, access_scope=scope(), owner_ref=owner)
+        resolved = runtime.sources.resolve(ref, snapshot=snapshot, access_scope=scope(), owner_ref=owner, view=view)
         if isinstance(resolved, Path):
-            return FileResponse(resolved, media_type='image/png')
+            actual_view = view if isinstance(ref, DocumentSourceRef) else 'source'
+            return FileResponse(resolved, media_type='image/png', headers={
+                'X-VisionScope-Source-View': actual_view,
+                'Cache-Control': 'private, no-store',
+            })
         return {'url': resolved}
 
+    from visionscope.api.web import mount_web
+    mount_web(app, config.root)
     return app

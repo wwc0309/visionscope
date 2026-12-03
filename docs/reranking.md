@@ -18,7 +18,7 @@ CLIP初召回在所选构建内分两池搜索：区域图包括image/table_imag
 
 CandidateRanker对视觉块独立交付，优先沿CLIP有效名次，其后保留融合顺序及明确图像资源。图像附带真实文字时可同时参与文本重排与视觉选择；纯图片不提交文本重排。文字分数与图像分数不相加，不让纯图因为空文字而消失。
 
-## 数据流与后续
+## 数据流与验证范围
 
 ```mermaid
 flowchart TD
@@ -35,4 +35,6 @@ flowchart TD
 
 RankedRetrievalResult包含initial、text、unscored_text、visual、reranker_profile；初召回来源、质量及各路轨迹完整保留。实际生成输入仍由answering按需求及模型预算选择，4—8文字块/1—2图是通常目标，不是本阶段硬截断。
 
-验证区分接口与效果：实际SQLite中的页图淹没用例验证预TopK过滤及8/2位置；真实固定tokenizer加小型未训练分类器验证句对长度、顺序、padding及logit接口。完整预训练模型的相关性质量/延迟另行实测。关联补取、用户查询图及回答生成继续按后续模块接入。
+排序结果已沿[关联取证](evidence-expansion.md)、[最终证据](evidence-bundle.md)进入[查询与回答](query-workflow.md)，用户查询图由该统一流程处理。
+
+验证区分接口与效果：实际SQLite中的页图淹没用例验证预TopK过滤及8/2位置；真实固定tokenizer加小型未训练分类器验证句对长度、顺序、padding及logit接口。完整预训练模型的相关性质量/延迟需另行实测；后续流程已接入不改变这些验证的证据边界。

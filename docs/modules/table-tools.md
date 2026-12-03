@@ -4,7 +4,7 @@
 
 ## 功能定义与效果
 
-已完成确定性工具阶段：lookup/difference/sum/average/min/max/ratio/growth_rate/decrease_rate/percentage_points，固定快照选格、显式跨表、集合完整性、单位/精度、零/负基期及百分比口径检查共用一个入口。完整时序与操作语义见[表格与计算总览](../table-tools-guide.md)。下一阶段接公共证据准备及回答流程。
+已完成确定性工具阶段：lookup/difference/sum/average/min/max/ratio/growth_rate/decrease_rate/percentage_points，固定快照选格、显式跨表、集合完整性、单位/精度、零/负基期及百分比口径检查共用一个入口。完整时序与操作语义见[表格与计算总览](../table-tools-guide.md)。输出已接入[公共证据准备](../evidence-bundle.md)与[查询回答流程](../query-workflow.md)。
 
 逐需求RequirementBinding跨表对齐与集合操作核验剩余口径及集合边界。selected/table分开，平均舍入与极值全部并列来源明确记录；比例/增减率及百分点沿统一格值校验执行。详见[跨表与集合计算](../table-collections.md)和[全部操作](../table-tools-guide.md)。
 

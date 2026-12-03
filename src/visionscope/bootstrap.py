@@ -160,7 +160,9 @@ def build_runtime(config: RuntimeConfig) -> Runtime:
         native_tables=NativePdfTableReader(assets),
         visual_tables=PaddleTableStructureReader(assets, workspace_root=temporary, device=config.device),
         count_tokens=text.count_tokens, tokenizer_profile=text.tokenizer_profile)
-    builds = BuildManager(assets, catalog, prepared_store=prepared, index_store=indexes, publication_store=publications)
+    # Runtime ingestion uses the same 100 MB source limit as the HTTP and web entrypoints.
+    builds = BuildManager(assets, catalog, max_source_bytes=100_000_000,
+                          prepared_store=prepared, index_store=indexes, publication_store=publications)
     encoder = DocumentEncoder(text, vision)
     def profile(value):
         return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()

@@ -1,6 +1,8 @@
 # 公共数据契约与状态
 
-2026-11-26，V5.1设计。字段采用snake_case，ID为不透明字符串；时间为带时区的ISO 8601，持久化推荐UTC；页面编号从1开始，网格行列内部从0开始。下列定义为规范对象及模块协作约定，具体构造接口以对应实现为准。
+以V5.1设计约定为基础，已随实现补充；导航说明更新于2026-12-04。字段采用snake_case，ID为不透明字符串；时间为带时区的ISO 8601，持久化推荐UTC；页面编号从1开始，网格行列内部从0开始。下列定义为规范对象及模块协作约定，具体构造接口以对应实现为准。
+
+操作指南见[文档导航](README.md)。下表解释公共字段语义；具体构造参数以[src/visionscope/domain](../src/visionscope/domain/)中的数据类为准，HTTP序列化和输入限制见[服务接口](service-api.md)。模块验收目标不代表所有环境已有实测结果。
 
 ## 1. 基本约束
 
@@ -104,7 +106,7 @@ domain.calculations新增TableRef、ResolvedCell、OperandResolution、ValueConv
 
 重排交付新增RerankBatch(model_profile/scores/token_counts/statuses)、RerankedCandidate(candidate/score/token_count)及RankedRetrievalResult(initial/text/unscored_text/visual/reranker_profile)。RetrievalProfile增加rerank_top_k=20、visual_region_k=8/visual_page_k=2；两池总和与clip_top_k一致。RouteMatch增加pool/pool_rank，分别记录视觉池及原池内名次，RRF rank使用配额后的单渠道有效名次。
 
-已接入domain.retrieval：RetrievalProfile记录15/20/10及RRF常数/权重；RouteMatch记录路名、有效名次、原分数及融合贡献；RouteTrace记录请求/返回/去重数量、空间/耗时/状态；RetrievalCandidate保存实际EvidenceChunk、rrf_score及matches；RetrievalResult绑定snapshot_id、候选、轨迹与配置。当前为初召回交付，后续重排字段沿该契约扩展。
+已接入domain.retrieval：RetrievalProfile记录15/20/10及RRF常数/权重；RouteMatch记录路名、有效名次、原分数及融合贡献；RouteTrace记录请求/返回/去重数量、空间/耗时/状态；RetrievalCandidate保存实际EvidenceChunk、rrf_score及matches；RetrievalResult绑定snapshot_id、候选、轨迹与配置。初召回经CandidateRanker形成RankedRetrievalResult，保留initial、text、unscored_text、visual和reranker_profile，随后进入关联取证与证据准备；见[重排流程](reranking.md)。
 
 `QueryRequest`：`question, doc_ids, user_image_asset_id?, source_mode, profile_id?`。`source_mode`只有`local_only|web_allowed`；联网默认关闭。doc_ids是明确选择，空列表不会自动变为全库。local_only至少有选定文档或待分析用户图；web_allowed允许无本地文档的公开资料查询。配置profile必须是服务允许的名称，不能任意注入远程地址。
 

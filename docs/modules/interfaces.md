@@ -1,6 +1,6 @@
 # API与CLI：访问入口
 
-HTTP和CLI复用application用例，入口不另写检索、计算或模型逻辑。网页可视化后续接入现有API。
+HTTP和CLI复用application用例，入口不另写检索、计算或模型逻辑。React网页已接入同源API，提供文档选择、上传、附图问答和实际引用预览，操作与开发见[Web说明](../../frontend/README.md)。
 
 CLI提供doctor/documents/status、ingest/ask/verify-file及model-check。HTTP提供带工作区Bearer认证的同步上传、任务查询、附图、问答和实际来源读取。
 
