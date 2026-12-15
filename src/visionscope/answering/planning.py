@@ -16,7 +16,15 @@ from visionscope.domain.planning import (
 _ALIASES = {"营收": "营业收入", "营业收入": "营业收入", "净利润": "净利润", "收入": "收入",
             "重量": "重量", "质量": "质量", "额定功率": "额定功率", "功率": "功率",
             "电压": "电压", "售价": "售价", "成本": "成本", "温度": "温度", "容量": "容量"}
-_PERIOD = re.compile(r"(?:(?:19|20)\d{2}年)?第[一二三四1234]季度$|(?:19|20)\d{2}年$|去年$|今年$|上季度$|本季度$")
+_PERIOD_CORE = (
+    r"(?:(?:19|20)\d{2}年)?第[一二三四1234]季度"
+    r"|(?:19|20)\d{2}年度?|去年|前年|今年|明年|上年度|本年度|上年|上季度|本季度"
+)
+_PERIOD_END = re.compile(rf"(?:{_PERIOD_CORE})$")
+_PERIOD_START = re.compile(rf"^(?:{_PERIOD_CORE})")
+_RELATIVE_PERIODS = frozenset({
+    "去年", "前年", "今年", "明年", "上年度", "本年度", "上年", "上季度", "本季度",
+})
 _LOOKUP_END = re.compile(r"(?:是多少|是什么|为多少|多少)(?P<unit>万元|亿元|元|千克|公斤|克|kg|g|W|瓦)?[？?。！!\s]*$")
 _DIFFERENCE_END = re.compile(r"(?P<direction>增加|增长|多|减少|降低|少)(?:了)?多少(?P<unit>万元|亿元|元|千克|公斤|克|kg|g|W|瓦)?[？?。！!\s]*$")
 _RATE_END = re.compile(r"(?P<direction>增长率|增长幅度|增幅|下降率|降幅|增长了?百分之几|增加了?百分之几|减少了?百分之几|降低了?百分之几)(?:是多少|为多少|多少)?[？?。！!\s]*$")
@@ -35,15 +43,23 @@ def _mention(question: str, start: int, end: int) -> TextMention:
 
 
 def _target(question: str, start: int, end: int) -> tuple:
-    """从明确目标尾部提取原始时期；不推断缺省年份或指代对象。"""
+    """从明确目标首部或尾部提取原始时期；不推断缺省年份或指代对象。"""
     target = _mention(question, start, end)
-    period_match = _PERIOD.search(target.text)
+    period_match = _PERIOD_END.search(target.text)
     if period_match:
         period = _mention(question, target.start + period_match.start(), target.end)
         subject_end = period.start
         while subject_end > target.start and (question[subject_end - 1].isspace() or question[subject_end - 1] == "的"):
             subject_end -= 1
         subject = _mention(question, target.start, subject_end) if subject_end > target.start else None
+        return subject, period
+    period_match = _PERIOD_START.match(target.text)
+    if period_match:
+        period = _mention(question, target.start, target.start + period_match.end())
+        subject_start = period.end
+        while subject_start < target.end and (question[subject_start].isspace() or question[subject_start] == "的"):
+            subject_start += 1
+        subject = _mention(question, subject_start, target.end) if subject_start < target.end else None
         return subject, period
     return target, None
 
@@ -93,7 +109,7 @@ class RuleQueryPlanner:
             target_text = question[target_start:target_end]
             if re.search(r"和|与|、|或者|还是|这|那|它|分别|相比", target_text):
                 issues.append("ambiguous_target")
-            if period and period.text in {"去年", "今年", "上季度", "本季度"}:
+            if period and period.text in _RELATIVE_PERIODS:
                 issues.append("relative_period_requires_context")
             requirement = EvidenceRequirement("requirement_" + str(len(requirements) + 1), subject, metric,
                 _ALIASES.get(metric.text, metric.text), period, unit)

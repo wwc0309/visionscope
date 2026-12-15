@@ -38,6 +38,7 @@ function WorkspaceBody({ workspace, evidenceOpen, onOpen, onClose, onConnect }: 
     <DocumentLibrary {...workspace} onToggle={workspace.toggleDocument} onRefresh={() => { void workspace.refresh() }} onConnect={onConnect} onUpload={workspace.upload} />
     <ChatPanel key={conversationId} {...workspace} connected={workspace.status === 'connected'} onAsk={workspace.ask} onConnect={onConnect}
       onPreview={select} selectedReference={preview.selection} onNewConversation={newConversation} focusQuestion={conversationId > 0} />
+    <div className={`evidence-backdrop ${evidenceOpen ? 'is-open' : ''}`} aria-hidden="true" onClick={close} />
     <EvidencePanel preview={preview} open={evidenceOpen} onClose={close} />
   </main>
 }
@@ -49,6 +50,12 @@ export function App() {
   const [evidenceOpen, setEvidenceOpen] = useState(false)
   // A workspace change resets the drawer as well as its session-keyed contents.
   useEffect(() => { setEvidenceOpen(false) }, [workspace.sessionId])
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1150px)')
+    const sync = () => { if (!media.matches) setEvidenceOpen(false) }
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const connected = workspace.status === 'connected'
   const connectionLabel = { disconnected: '未连接', loading: '连接中', connected: '已连接', error: '连接失败' }[workspace.status]
 

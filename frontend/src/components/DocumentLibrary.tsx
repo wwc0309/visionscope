@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { WorkspaceDocument } from '../api/client'
+import type { UploadTarget, WorkspaceDocument } from '../api/client'
 import type { ConnectionStatus } from '../hooks/useWorkspace'
 import type { UploadOutcome, WorkspaceOperation } from '../hooks/useWorkspace'
 import { validateFile } from '../api/client'
@@ -9,21 +9,23 @@ import { Icon } from './Icon'
 export function DocumentLibrary({ documents, selectedIds, status, error, operation, onToggle, onRefresh, onConnect, onUpload }: {
   documents: WorkspaceDocument[]; selectedIds: string[]; status: ConnectionStatus; error: string
   onToggle: (id: string) => void; onRefresh: () => void; onConnect: () => void
-  operation: WorkspaceOperation; onUpload: (file: File) => Promise<UploadOutcome>
+  operation: WorkspaceOperation; onUpload: (file: File, target?: UploadTarget) => Promise<UploadOutcome>
 }) {
   const [search, setSearch] = useState('')
   const connected = status === 'connected'
   const inputRef = useRef<HTMLInputElement>(null)
+  const updateInputRef = useRef<HTMLInputElement>(null)
+  const pendingTargetRef = useRef<{ docId: string; activeBuildId: string; displayName: string } | null>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const locked = !connected || operation !== null
   const visible = documents.filter(item => item.display_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
 
-  async function upload(file: File) {
+  async function upload(file: File, target?: UploadTarget) {
     const invalid = validateFile(file, 'document')
     if (invalid) { setNotice({ text: invalid, error: true }); return }
     setNotice(null)
     try {
-      const { result, refreshed } = await onUpload(file)
+      const { result, refreshed } = await onUpload(file, target)
       if (result.status === 'failed') {
         const reasons: Record<string, string> = {
           PUBLICATION_CONFLICT: '发布版本冲突，请刷新文档库后再操作。',
@@ -35,7 +37,10 @@ export function DocumentLibrary({ documents, selectedIds, status, error, operati
         setSearch('')
         const quality = result.preparation_status && result.preparation_status !== 'succeeded'
           ? '部分内容解析受限，请结合原文核对。' : ''
-        setNotice({ text: `${file.name} ${result.reused ? '已复用发布构建' : '已发布'}，共 ${result.pages} 页。${quality}${refreshed ? '' : '列表刷新失败，请手动刷新或重新连接；无需重复上传。'}`, error: false })
+        const actionText = target?.targetDocId
+          ? (result.reused ? '已复用最新版本构建' : '已更新并发布新版本')
+          : (result.reused ? '已复用发布构建' : '已发布')
+        setNotice({ text: `${file.name} ${actionText}，共\u00A0${result.pages}\u00A0页。${quality}${refreshed ? '' : '列表刷新失败，请手动刷新或重新连接；无需重复上传。'}`, error: false })
       }
     } catch (cause) {
       setNotice({ text: cause instanceof Error ? cause.message : '上传结果未确认，请刷新文档库。', error: true })
@@ -55,6 +60,16 @@ export function DocumentLibrary({ documents, selectedIds, status, error, operati
         const file = event.target.files?.[0]
         event.target.value = ''
         if (file) void upload(file)
+      }} />
+    <input ref={updateInputRef} hidden type="file" accept=".pdf,.png,.jpg,.jpeg" aria-label="选择新版本文档"
+      disabled={locked} onChange={event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        const target = pendingTargetRef.current
+        pendingTargetRef.current = null
+        if (file && target) {
+          void upload(file, { targetDocId: target.docId, expectedActiveBuildId: target.activeBuildId })
+        }
       }} />
     <button type="button" className="button upload-button" disabled={locked} onClick={() => inputRef.current?.click()}>
       <Icon name={operation === 'upload' ? 'refresh' : 'upload'} className={operation === 'upload' ? 'spinning' : ''} />
@@ -82,18 +97,37 @@ export function DocumentLibrary({ documents, selectedIds, status, error, operati
       </div> : visible.length === 0 ? <div className="library-empty" role="status">
         <Icon name="search" size={28} /><h3>没有匹配的文档</h3><p>试试其他名称，或清空搜索。</p>
         <button type="button" className="text-button" onClick={() => setSearch('')}>清空搜索</button>
-      </div> : <ul>{visible.map(document => <li key={document.doc_id}>
-        <label className={`document-row ${selectedIds.includes(document.doc_id) ? 'is-selected' : ''}`}>
+      </div> : <ul>{visible.map(document => <li key={document.doc_id} className={`document-item ${selectedIds.includes(document.doc_id) ? 'is-selected' : ''}`}>
+        <label className="document-row">
           <input type="checkbox" checked={selectedIds.includes(document.doc_id)}
             disabled={locked || document.active_build_id === null} onChange={() => onToggle(document.doc_id)}
             aria-label={`选择文档 ${document.display_name}`} />
           <Icon name={/\.(png|jpe?g)$/i.test(document.display_name) ? 'image' : 'file'} size={24} />
           <span className="document-info"><span className="document-name" title={document.display_name}>{document.display_name}</span>
             <span className={`document-status ${document.active_build_id ? 'is-ready' : ''}`}>
-              {document.active_build_id ? <><Icon name="check" size={13} />已就绪</> : '尚未发布'}
+              {document.active_build_id ? <><Icon name="check" size={12} />已就绪</> : '尚未发布'}
             </span>
           </span>
         </label>
+        {document.active_build_id !== null && (
+          <button
+            type="button"
+            className="document-update"
+            disabled={locked}
+            title={`上传新版本替换 ${document.display_name}`}
+            aria-label={`更新文档 ${document.display_name} 版本`}
+            onClick={() => {
+              pendingTargetRef.current = {
+                docId: document.doc_id,
+                activeBuildId: document.active_build_id!,
+                displayName: document.display_name,
+              }
+              updateInputRef.current?.click()
+            }}
+          >
+            更新
+          </button>
+        )}
       </li>)}</ul>}
     </div>
     <div className="library-summary" aria-live="polite">已选择 <strong>{selectedIds.length}</strong> 份文档

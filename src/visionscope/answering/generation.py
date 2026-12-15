@@ -98,11 +98,22 @@ class AnswerComposer:
             missing.append('必要图片证据')
         if decision.semantic:
             missing.extend(item for finding in decision.semantic.findings for item in finding.missing)
-            conflicts.extend(finding.target for finding in decision.semantic.findings if finding.status == 'conflict')
+            for finding in decision.semantic.findings:
+                if finding.status != 'conflict':
+                    continue
+                if finding.target.startswith('operation_'):
+                    operation = bundle.plan.operations[int(finding.target[10:])]
+                    conflicts.append('、'.join(requirement_label(bundle.plan, identity) for identity in operation.operand_ids))
+                else:
+                    conflicts.append('回答所需材料存在互相矛盾的表述')
         status = decision.status
         if status in {'sufficient', 'partial'}:
             status = ('partial' if missing else 'sufficient') if covered else 'uncertain'
-        text = '\n'.join(f'{item.text} [{", ".join(item.evidence_ids)}]' for item in claims)
+        def format_claim(item):
+            refs = ', '.join(item.evidence_ids)
+            return f'{item.text.rstrip()}\n\n[{refs}]' if item.text.rstrip().endswith('|') else f'{item.text} [{refs}]'
+
+        text = '\n'.join(format_claim(item) for item in claims)
         if conflicts:
             text += ('\n' if text else '') + '资料存在未解决的冲突，不能据此选择唯一结论。'
         if missing:

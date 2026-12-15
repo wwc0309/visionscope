@@ -148,7 +148,7 @@ TableToolResult增加table_refs与decimal_places，支持同快照确定性重�
 
 ## 7. 调用预算与错误
 
-首版默认：每问模型请求最多4次；定向补取最多1轮；网页搜索最多2条查询、正文最多3页。预算是初始配置，不代表质量最优。模型规划/评估/生成/修复及网络重试都计入同一query ledger。适配器不藏额外自动重试；OCR/建库描述另有任务预算。
+首版默认：每问模型请求最多6次（覆盖规划、最多两轮充分性评估、回答与主张核对）；定向补取最多1轮；网页搜索最多2条查询、正文最多3页。预算是初始配置，不代表质量最优。模型规划/评估/生成/修复及网络重试都计入同一query ledger。适配器不藏额外自动重试；OCR/建库描述另有任务预算。
 
 错误统一含`code, component, message, retryable, source_refs?`。代码至少覆盖INVALID_REQUEST、SOURCE_NOT_FOUND、BUILD_NOT_READY、PARSE_FAILED、INDEX_INCOMPATIBLE、DEPENDENCY_UNAVAILABLE、MODEL_TIMEOUT、RATE_LIMITED、CONTEXT_TOO_LARGE、TOOL_INPUT_MISSING、UNIT_MISMATCH、CONFLICTING_VALUES、DIVISION_BY_ZERO、WEB_UNAVAILABLE。业务缺项和工具错误可进入有限回答，不一律变成服务器异常。
 

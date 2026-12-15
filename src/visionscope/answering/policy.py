@@ -63,15 +63,20 @@ def validate_decision(decision: EvidenceDecision, bundle: EvidenceBundle) -> Non
 
 
 def semantic_targets(bundle: EvidenceBundle) -> tuple[str, ...]:
-    """开放问题或无规范表工具结果的查值可评估，明确工具阻断不可升级。"""
+    """开放问题或未由确定性计算解决的查值可评估；明确工具冲突/歧义/阻断不可升级。"""
     if bundle.plan.status == 'needs_clarification':
         return ()
+    has_readable = any(g.kind in {'document', 'web'} for g in bundle.groups) or bool(bundle.images)
     if not bundle.plan.operations:
-        return () if bundle.missing_required_images else ('question',)
-    has_web = bundle.plan.source_mode == 'web_allowed' and any(g.kind == 'web' for g in bundle.groups)
-    return tuple(f'operation_{index}' for index, operation in enumerate(bundle.plan.operations)
-        if operation.operation == 'lookup' and (bundle.supports[index].reason == 'no_verified_tool_evidence'
-            or (has_web and bundle.supports[index].reason == 'TOOL_INPUT_MISSING')))
+        return () if bundle.missing_required_images or not has_readable else ('question',)
+    if not has_readable:
+        return ()
+    return tuple(
+        f'operation_{index}'
+        for index, operation in enumerate(bundle.plan.operations)
+        if operation.operation == 'lookup'
+        and bundle.supports[index].reason in {'no_verified_tool_evidence', 'TOOL_INPUT_MISSING'}
+    )
 
 
 def merge_assessment(bundle: EvidenceBundle, assessment: SemanticAssessment) -> EvidenceDecision:
@@ -100,10 +105,7 @@ def merge_assessment(bundle: EvidenceBundle, assessment: SemanticAssessment) -> 
                 or (finding.status != 'partial' and finding.missing)):
             raise ValueError('Invalid semantic support or evidence identity')
         if finding.target.startswith('operation_'):
-            index = int(finding.target[10:])
-            if bundle.supports[index].reason == 'TOOL_INPUT_MISSING' and any(
-                    identity not in text or text[identity].kind != 'web' for identity in finding.evidence_ids):
-                raise ValueError('A missing local lookup may only use explicitly separate web evidence')
+            int(finding.target[10:])
         quoted = set()
         for quote in finding.quotes:
             if quote.evidence_id not in finding.evidence_ids:

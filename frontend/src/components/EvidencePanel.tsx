@@ -33,6 +33,16 @@ function PreviewImage({ url, zoom, box, locate, onError }: {
   </div>
 }
 
+function formatFetchedAt(raw: string): string {
+  const timestamp = Date.parse(raw)
+  if (Number.isNaN(timestamp)) return raw
+  try {
+    return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp))
+  } catch {
+    return raw
+  }
+}
+
 /** Source preview shares the answer's identity; it never offers arbitrary page or file access. */
 export function EvidencePanel({ preview, open, onClose }: { preview: Preview; open: boolean; onClose: () => void }) {
   const { selection, resource, view, status } = preview
@@ -60,7 +70,7 @@ export function EvidencePanel({ preview, open, onClose }: { preview: Preview; op
       <div className="preview-source-heading"><Icon name={source?.source_kind === 'web' ? 'globe' : source?.source_kind === 'user_image' ? 'image' : 'file'} size={20} />
         <div><strong title={selection.label}>{selection.label}</strong>
           <span>{source?.source_kind === 'document' ? `第 ${source.page_number} 页` : source?.source_kind === 'web'
-            ? source.content_kind === 'snippet' ? '搜索摘要来源' : '网页正文来源' : '本次查询附图'}</span>
+            ? source.content_kind === 'snippet' ? '搜索摘要来源' : '网页正文来源' : '会话临时附图 · 仅用于当前问题'}</span>
         </div>
       </div>
       {source?.source_kind === 'document' && source.region_id && <div className="preview-tabs" role="group" aria-label="来源视图">
@@ -85,7 +95,7 @@ export function EvidencePanel({ preview, open, onClose }: { preview: Preview; op
             <span className="icon-tile"><Icon name="globe" size={26} /></span><h3>{source.title || '网页来源'}</h3>
             <p className="web-source-host">{new URL(resource.url).hostname}</p>
             <p>{source.content_kind === 'snippet' ? '本次回答取证使用了搜索摘要。' : '本次回答取证使用了网页正文。'}</p>
-            <p className="web-source-time">取证时间：{source.fetched_at}</p>
+            <p className="web-source-time">取证时间：{formatFetchedAt(source.fetched_at)}</p>
             <a className="button button-primary" href={resource.url} target="_blank" rel="noopener noreferrer">打开来源网页</a>
           </div> : null}
     </div>}

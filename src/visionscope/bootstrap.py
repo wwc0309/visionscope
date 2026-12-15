@@ -130,6 +130,9 @@ def build_runtime(config: RuntimeConfig) -> Runtime:
     root = Path(config.root).absolute()
     var, temporary = root / 'var', root / 'var' / 'tmp'
     temporary.mkdir(parents=True, exist_ok=True)
+    if config.local_files_only:
+        os.environ.setdefault('PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK', 'True')
+    os.environ.setdefault('PADDLE_PDX_CACHE_HOME', str(var / 'cache' / 'paddlex'))
     assets = LocalAssetStore(var / 'assets')
     database = var / 'knowledge.db'
     catalog = SqliteBuildCatalog(database)

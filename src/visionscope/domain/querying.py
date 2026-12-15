@@ -31,7 +31,7 @@ class QueryRequest:
 class QueryLimits:
     """每问共享额度；补取最多一轮，失败调用也消耗额度。"""
 
-    model_calls: int = 4
+    model_calls: int = 6
     search_calls: int = 2
     fetch_calls: int = 3
     supplements: int = 1

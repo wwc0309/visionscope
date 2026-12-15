@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, listDocuments, queryDocuments, readReference, registerImage, uploadDocument, validateFile } from '../api/client'
+import { ApiError, listDocuments, queryDocuments, readReference, registerImage, uploadDocument, type UploadTarget, validateFile } from '../api/client'
 import type { IngestResult, QueryRequest, WorkspaceDocument } from '../api/contracts'
 import type { ReferenceSelection, ReferenceView } from '../api/contracts'
 
@@ -90,11 +90,11 @@ export function useWorkspace() {
     }
   }
 
-  async function upload(file: File): Promise<UploadOutcome> {
+  async function upload(file: File, target?: UploadTarget): Promise<UploadOutcome> {
     const invalid = validateFile(file, 'document')
     if (invalid) throw new ApiError(invalid)
     return perform('upload', async (token, signal) => {
-      const result = await uploadDocument(token, file, signal)
+      const result = await uploadDocument(token, file, signal, target)
       try {
         const items = await listDocuments(token, signal)
         receiveDocuments(items, result.status === 'published' ? result.doc_id : null)

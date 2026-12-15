@@ -175,10 +175,17 @@ export function validateFile(file: File, purpose: 'document' | 'image'): string 
 export async function listDocuments(token: string, signal: AbortSignal) {
   return parseDocuments(await request(token, '/api/documents', signal))
 }
-/** Create a new logical document; version replacement requires a separate explicit UI action. */
-export async function uploadDocument(token: string, file: File, signal: AbortSignal) {
+export interface UploadTarget {
+  targetDocId?: string | null
+  expectedActiveBuildId?: string | null
+}
+
+/** Create a new logical document or replace a document version when targetDocId is specified. */
+export async function uploadDocument(token: string, file: File, signal: AbortSignal, target?: UploadTarget) {
   const body = new FormData()
   body.append('file', file)
+  if (target?.targetDocId) body.append('target_doc_id', target.targetDocId)
+  if (target?.expectedActiveBuildId) body.append('expected_active_build_id', target.expectedActiveBuildId)
   return parseIngest(await request(token, '/api/upload', signal, { body, timeout: 600_000, allow422: true }))
 }
 /** Ignore asset/owner metadata; the next request only needs the registered image ID. */

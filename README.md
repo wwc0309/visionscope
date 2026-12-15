@@ -102,7 +102,13 @@ flowchart TB
 
 ## 数据与微调
 
+- **固定证据数据**：[data/sft/README.md](./data/sft/README.md) 整理带页码、图文证据绑定与缺项/冲突标注的 SFT 样本集，见 [数据与训练契约](./docs/answering-training-contract.md)。
+- **独立离线训练**：`training/` 提供数据准备、预检查、LoRA 微调与对照评测脚本，工作流与 GPU 环境说明见 [训练流程](./docs/training-workflow.md) 与 [GPU 训练配置](./docs/gpu-training-setup.md)。
+
 ## 评测
+
+- **分层评测与基线回归**：`evaluation/` 区分无模型端到端回放（`replay.py`）与指标统计（`metrics.py`），详细方案见 [评测说明](./docs/evaluation.md) 与 [发布验证](./docs/release-training.md)。
+- **单元与接口测试**：使用 `python -m unittest discover -s tests -v` 运行规划策略、建库/表格计算、快照隔离与 HTTP 安全边界测试。
 
 ## 项目结构
 
@@ -119,6 +125,7 @@ src/visionscope/
   api/              # HTTP 访问入口
   bootstrap.py      # 配置与组件装配
   cli.py            # 命令行入口
+tests/              # 单元、契约与接口安全测试
 frontend/           # 文档库、问答和证据预览
 training/           # 独立离线训练
 evaluation/         # 分层评测

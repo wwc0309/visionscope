@@ -202,7 +202,7 @@ class QueryWorkflow:
                         supplemental_queries.append(local_query)
                         extra = self._retrieve(local_query, snapshot, access_scope, image, control)
                         expanded = self._merge_retrieval(expanded, extra)
-                    elif mode == 'web_allowed':
+                    if mode == 'web_allowed' and web_queries and self._web and control.can_call('search'):
                         search(web_queries[:1])
                     bundle, decision = prepare(bundle, decision)
             control.remaining()

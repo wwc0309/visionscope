@@ -114,7 +114,14 @@ export function ChatPanel({ documents, selectedIds, connected, operation, onAsk,
         <button type="button" className="icon-button" aria-label="移除查询附图" disabled={locked} onClick={() => setImage(null)}><Icon name="close" size={17} /></button>
       </div>}
       <label className="sr-only" htmlFor="question">输入问题</label>
-      <textarea id="question" rows={2} disabled={locked} value={question} autoFocus={focusQuestion} onChange={event => { setQuestion(event.target.value); setInputError('') }}
+      <textarea id="question" rows={2} disabled={locked} value={question} autoFocus={focusQuestion}
+        onChange={event => { setQuestion(event.target.value); setInputError('') }}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          }
+        }}
         placeholder={connected ? '输入问题，或添加图片…' : '连接工作区后开始提问…'} aria-describedby="question-help" />
       <div className="composer-controls">
         <input ref={inputRef} hidden type="file" accept=".png,.jpg,.jpeg" aria-label="选择查询附图" disabled={locked}
@@ -133,7 +140,7 @@ export function ChatPanel({ documents, selectedIds, connected, operation, onAsk,
         </button>
         <button type="submit" className="send-button" disabled={locked || !question.trim() || length > 4000} aria-label="发送问题"><Icon name="send" size={21} /></button>
       </div>
-      <div className="composer-help" id="question-help"><span>{webAllowed ? '允许外发当前问题进行公开搜索，请勿输入敏感内容。' : '选择文档或添加附图，联网默认关闭。'}</span>
+      <div className="composer-help" id="question-help"><span>{webAllowed ? '允许外发当前问题进行公开搜索，请勿输入敏感内容 · Enter 发送' : '选择文档或添加附图，联网默认关闭 · Enter 发送 / Shift+Enter 换行'}</span>
         <span className={length > 4000 ? 'over-limit' : ''}>{length} / 4000</span></div>
       {inputError && <p className="input-error" role="alert">{inputError}</p>}
     </form><p className="composer-note">每次仅提交当前问题与所选材料 · 重要信息请结合原文核对</p></div>

@@ -86,7 +86,7 @@ $env:PADDLE_PDX_CACHE_HOME = Join-Path $PWD 'var/cache/paddlex'
 $env:PADDLE_PDX_MODEL_SOURCE = 'BOS'
 ```
 
-当前装配按模型名懒加载，SDK 在首次相关任务中获取文件。可先在联网的同版本环境完成代表性原生页、扫描页与表格页建库，再搬运完整 Paddle 缓存到目标机器相同配置目录，逐类验证离线加载。`VISION_LOCAL_FILES_ONLY` 只控制 Hugging Face 适配器，**不控制 Paddle SDK 联网**。完全离线机器应在断网条件下验证这些模型缓存，不能只检查环境变量。
+当前装配按模型名懒加载，SDK 在首次相关任务中获取文件。可先在联网的同版本环境完成代表性原生页、扫描页与表格页建库，再搬运完整 Paddle 缓存到目标机器相同配置目录，逐类验证离线加载。开启 `VISION_LOCAL_FILES_ONLY=true` 时，运行时装配（`build_runtime`）会自动设置 `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True` 并默认将 `PADDLE_PDX_CACHE_HOME` 指向 `VISION_DATA_DIR/cache/paddlex`，以跳过 PaddleX 模型源连通性检查；但完全离线机器仍应在断网条件下实际验证模型缓存，不能只检查环境变量。
 
 底层版面适配器支持 `model_dir` 参数，但当前 `build_runtime` 未将它暴露为环境变量；区域 OCR 和表格读取器也未提供统一的自定义目录配置入口。需要自定义装配时修改适配配置，不能凭空添加一个环境变量并假定生效。当前固定的是 SDK 版本与模型名，尚未像 Hugging Face 模型一样记录逐模型固定提交和文件清单。
 
