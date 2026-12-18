@@ -52,4 +52,6 @@ Qwen3-VL-2B-Instruct，21条准入训练案例、20次更新、梯度累积4，�
 
 在 ModelScope `NVIDIA A10`（`23028 MiB`）上对 `Qwen3-VL-8B-Instruct` 执行 950 步混合任务（`assess` + `generate`）LoRA 微调（`best_step=800`、`best_dev_loss=0.3027`，峰值显存 `17.98 GiB`）。在留出 `test` 集（363 题）同基座对照中：`generate`（203 题）`json_valid` 与 `citation_valid` 均从 `43.35%` 提升至 `100.0%`、`citation_set_f1` 从 `0.3941` 提升至 `1.0000`；`assess`（160 题）`schema_valid` 从 `64.38%` 提升至 `100.0%`、`status_exact` 从 `68.93%`（有效子集）/ `44.38%`（全集折算）提升至 `97.50%`、`quote_valid` 从 `52.43%` / `33.75%` 提升至 `94.38%`。
 
-该结果同样属于固定证据对照，`dev` 生成对照与 `semantic_review` 语义核对仍待后续补充；详细过程、优化方案与原始日志见[云端 A10 8B 训练报告](cloud-a10-training-report.md)。
+另依据 `semantic_rubrics.jsonl` 与原图对 `generate` 全量 203 题完成剥离格式壳后的 Blind A/B 盲评（`adapter` 胜 `66`、平局 `107`、`base` 胜 `30`）：纯内容完全命中且无幻觉率从 `68.47%` 提升至 `82.76%`（其中 `73` 题带图样本从 `36.99%` 提升至 `68.49%`，虚假拒答从 `19` 题降至 `0` 题），幻觉率从 `4.43%` 降至 `1.48%`；合并严格 Schema 与引用语义后的端到端可用率从 `23.15%` 提升至 `82.76%`。
+
+该结果同样属于固定证据对照，`dev` 生成对照仍待后续补充；详细过程、优化方案、盲评统计与原始日志见[云端 A10 8B 训练报告](cloud-a10-training-report.md)。
