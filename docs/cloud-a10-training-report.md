@@ -14,13 +14,13 @@
 
 - **预检与极端样本压测**：全量 `2,269` 条（`train + dev`）编码检查通过，实际最长为 `2,985` tokens（`paper_arxiv_2301.00546_0_generate`，`0` 张图）。两步短跑通过（峰值 `19.89 GiB`），但在 `22.30 GiB` A10 上对 `2,985` tokens 样本直接反向传播时触发 `CUDA OOM`（已占 `20.61 GiB`，试图分配 `1.69 GiB` 词表交叉熵梯度失败）。
 - **等价显存优化**：在 [training/finetune.py](../training/finetune.py) 中加入 `slice_loss_inputs`，利用 `Qwen3VLForConditionalGeneration.forward` 原生 `logits_to_keep` 参数仅计算有效目标 token（`labels != -100`）及前一位预测位置的词表投影，并配合 `PYTORCH_ALLOC_CONF=expandable_segments:True`。实测 `LOSS_CHECK` 原版全序列与切片 `loss` 均为 `1.826273`（差值 `0.0`），最重 4 样本训练步峰值显存降至 `17.92 GiB`。
-- **开发集预编码缓存**：实测 `370` 条 `dev` 前向推理单次耗时约 `697.3s`（`~11.6 分钟`）。在 `train_loop` 预编码缓存 `prepared_dev` 并设 `eval_steps=100` / `checkpoint_steps=100`（共 10 次评测），兼顾单次 `4 小时`实例窗口与选点精度。
+- **开发集预编码缓存**：在 `train_loop` 中预编码缓存 `prepared_dev`（避免每轮评估重复读图与分词），并设 `eval_steps=100` / `checkpoint_steps=100`（共 10 次评测），兼顾评估开销与选点精度。
 
 ## 3. 正式 950 步训练结果
 
 ![云端 A10 8B SFT 训练与开发集损失曲线](./assets/cloud-a10-loss-curve.png)
 
-- **运行状态**：`status=completed`，一次跑完 `950` 步，零 OOM；总耗时 `15,020.49s`（约 `4.17 小时`），全程峰值显存 `17.98 GiB`（`19,309,095,424` 字节）。
+- **运行状态**：`status=completed`，一次跑完 `950` 步，零 OOM；全程峰值显存 `17.98 GiB`（`19,309,095,424` 字节）。
 - **参数冻结校验**：`total_parameters=8,770,957,552`，`trainable_parameters=3,833,856`（`0.044%`，`144` 个语言层 `q_proj/v_proj` LoRA 张量），`frozen_parameters_unchanged=true`，`nonzero_gradient_steps=950`。
 - **开发集损失轨迹（微调前基线 `1.0786`）**：`100→0.3306`、`200→0.3118`、`300→0.3091`、`400→0.3187`、`500→0.3180`、`600→0.3062`、`700→0.3099`、**`800→0.3027`（`best_step`）**、`900→0.3106`、`950→0.3177`。原始逐步日志见 [steps.jsonl](./experiments/cloud-a10-run2/steps.jsonl)。
 - **最终产物校验**：最佳适配器位于本地 `var/runs/cloud-a10-run2/training/adapter/`，`adapter_model.safetensors` SHA-256 为 `8a93b773c0973d0c477488cd23ed7925c51734f09db707c74fb67cf7268ea9b3`，`adapter_config.json` SHA-256 为 `9955f31777c3b27c0947ffb5d70248506ba25b6ca36073cacfbf129bd1c9a35b`（遵循 `.gitignore`，二进制权重及 `checkpoints/` 保留在 `var/` 目录之外）。
