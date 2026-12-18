@@ -109,6 +109,11 @@ flowchart TB
 
 - **分层评测与基线回归**：`evaluation/` 区分无模型端到端回放（`replay.py`）与指标统计（`metrics.py`），详细方案见 [评测说明](./docs/evaluation.md) 与 [发布验证](./docs/release-training.md)。
 - **单元与接口测试**：使用 `python -m unittest discover -s tests -v` 运行规划策略、建库/表格计算、快照隔离与 HTTP 安全边界测试。
+- **固定证据 8B 微调对照（Cloud A10，留出 `test` 集 363 题）**：在 `Qwen/Qwen3-VL-8B-Instruct` 上执行 950 步语言侧 LoRA 微调（`best_step=800`、`dev_loss` 由 `1.0786` 降至 `0.3027`，峰值显存 `17.98 GiB`）。同基座对比中：`generate`（203 题）`json_valid` 与 `citation_valid` 由 `43.35%` 升至 `100.0%`，`citation_set_f1` 由 `0.3941` 升至 `1.0000`；`assess`（160 题）`schema_valid` 由 `64.38%` 升至 `100.0%`、`status_exact` 由 `44.38%`（全集折算）升至 `97.50%`；经 `generate` 全量 `203` 题 Blind A/B 盲评，`adapter` 净胜 `66` 比 `30`（平局 `107`），纯内容完全命中且无幻觉率由 `68.47%` 升至 `82.76%`（其中 `73` 题带图样本由 `36.99%` 升至 `68.49%`，虚假拒答由 `26.03%` 降至 `0.0%`），端到端可用率由 `23.15%` 升至 `82.76%`。该结果属于固定证据评测，不等同于完整 RAG 端到端指标；详情与原始日志见[云端 A10 8B 训练与评测报告](./docs/cloud-a10-training-report.md)。
+
+![云端 A10 8B SFT 训练与开发集损失曲线](./docs/assets/cloud-a10-loss-curve.png)
+
+![test 363 题同基座自动指标与盲评语义对比](./docs/assets/cloud-a10-test-comparison.png)
 
 ## 项目结构
 

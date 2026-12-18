@@ -18,12 +18,16 @@
 
 ## 3. 正式 950 步训练结果
 
+![云端 A10 8B SFT 训练与开发集损失曲线](./assets/cloud-a10-loss-curve.png)
+
 - **运行状态**：`status=completed`，一次跑完 `950` 步，零 OOM；总耗时 `15,020.49s`（约 `4.17 小时`），全程峰值显存 `17.98 GiB`（`19,309,095,424` 字节）。
 - **参数冻结校验**：`total_parameters=8,770,957,552`，`trainable_parameters=3,833,856`（`0.044%`，`144` 个语言层 `q_proj/v_proj` LoRA 张量），`frozen_parameters_unchanged=true`，`nonzero_gradient_steps=950`。
 - **开发集损失轨迹（微调前基线 `1.0786`）**：`100→0.3306`、`200→0.3118`、`300→0.3091`、`400→0.3187`、`500→0.3180`、`600→0.3062`、`700→0.3099`、**`800→0.3027`（`best_step`）**、`900→0.3106`、`950→0.3177`。原始逐步日志见 [steps.jsonl](./experiments/cloud-a10-run2/steps.jsonl)。
 - **最终产物校验**：最佳适配器位于本地 `var/runs/cloud-a10-run2/training/adapter/`，`adapter_model.safetensors` SHA-256 为 `8a93b773c0973d0c477488cd23ed7925c51734f09db707c74fb67cf7268ea9b3`，`adapter_config.json` SHA-256 为 `9955f31777c3b27c0947ffb5d70248506ba25b6ca36073cacfbf129bd1c9a35b`（遵循 `.gitignore`，二进制权重及 `checkpoints/` 保留在 `var/` 目录之外）。
 
 ## 4. `test` 测试集（363 题）同基座 `base / adapter` 对照
+
+![test 363 题同基座自动指标与盲评语义对比](./assets/cloud-a10-test-comparison.png)
 
 同基座 `Qwen/Qwen3-VL-8B-Instruct` 固定证据生成评测结果（原始报告见 [evaluation.json](./experiments/cloud-a10-run2/evaluation.json)）：
 
