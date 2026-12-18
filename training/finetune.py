@@ -35,20 +35,45 @@ def validate_partition(train: list, dev: list) -> None:
         raise ValueError('Source family leaks into development')
 
 
-def evaluate_loss(model, records: list, processor, config: RunConfig) -> float:
+def slice_loss_inputs(batch: dict) -> dict:
+    """仅保留有效目标token与前一位预测位置，降低logits交叉熵峰值显存。"""
+    valid = (batch['labels'][0] != -100).nonzero(as_tuple=True)[0]
+    first = int(valid[0])
+    if first <= 0:
+        return dict(batch)
+    k = int(batch['labels'].shape[1] - first + 1)
+    sliced = dict(batch)
+    sliced['labels'] = batch['labels'][:, -k:]
+    sliced['logits_to_keep'] = k
+    return sliced
+
+
+def prepare_dev_batches(records: list, processor, config: RunConfig) -> list[tuple[dict, int]]:
+    """预编码开发集并切片labels，避免每轮eval重复读图和预处理。"""
+    batches = []
+    for record in records:
+        batch, _ = encode_record(record, processor, max_length=config.max_length,
+                                 output_reserve=config.output_reserve)
+        count = int((batch['labels'][:, 1:] != -100).sum())
+        if not count:
+            raise ValueError('Non-finite development loss or empty labels')
+        batches.append((slice_loss_inputs(batch), count))
+    return batches
+
+
+def evaluate_loss(model, records: list, processor, config: RunConfig,
+                  *, prepared: list | None = None) -> float:
     """计算开发集按有效目标token加权的teacher-forced loss，不生成测试答案。"""
     import torch
     was_training = model.training
     model.eval()
     total, tokens = 0.0, 0
     try:
+        items = prepared if prepared is not None else prepare_dev_batches(records, processor, config)
         with torch.no_grad():
-            for record in records:
-                batch, _ = encode_record(record, processor, max_length=config.max_length,
-                                         output_reserve=config.output_reserve)
-                count = int((batch['labels'][:, 1:] != -100).sum())
+            for batch, count in items:
                 loss = model(**move_batch(batch, config.device), use_cache=False).loss
-                if not torch.isfinite(loss) or not count:
+                if not torch.isfinite(loss):
                     raise ValueError('Non-finite development loss or empty labels')
                 total += float(loss) * count
                 tokens += count
@@ -89,6 +114,7 @@ def train_loop(model, processor, train: list, dev: list, config: RunConfig, outp
         shutil.copytree(folder / 'best_adapter', output / 'adapter', dirs_exist_ok=True)
         shutil.copytree(folder / 'best_processor', output / 'processor', dirs_exist_ok=True)
         restore_rng(state)
+    prepared_dev = prepare_dev_batches(dev, processor, config)
     start = time.monotonic()
     if config.device == 'cuda':
         torch.cuda.reset_peak_memory_stats()
@@ -104,7 +130,7 @@ def train_loop(model, processor, train: list, dev: list, config: RunConfig, outp
                 offset += 1
                 batch, _ = encode_record(record, processor, max_length=config.max_length,
                                          output_reserve=config.output_reserve)
-                loss = model(**move_batch(batch, config.device), use_cache=False).loss
+                loss = model(**move_batch(slice_loss_inputs(batch), config.device), use_cache=False).loss
                 if not torch.isfinite(loss):
                     raise ValueError('Non-finite training loss')
                 losses.append(float(loss.detach()))
@@ -126,7 +152,7 @@ def train_loop(model, processor, train: list, dev: list, config: RunConfig, outp
             entry = {'step': step, 'train_loss': sum(losses)/len(losses), 'gradient_norm': grad_norm,
                      'elapsed_seconds': previous_elapsed + time.monotonic()-start}
             if step % config.eval_steps == 0 or step == config.max_steps:
-                entry['dev_loss'] = evaluate_loss(model, dev, processor, config)
+                entry['dev_loss'] = evaluate_loss(model, dev, processor, config, prepared=prepared_dev)
                 if entry['dev_loss'] < best:
                     best, best_step = entry['dev_loss'], step
                     model.save_pretrained(output / 'adapter', safe_serialization=True, save_embedding_layers=False)
@@ -138,7 +164,7 @@ def train_loop(model, processor, train: list, dev: list, config: RunConfig, outp
             if binding is not None and (step % config.checkpoint_steps == 0 or step == config.max_steps):
                 # Ensure every resumable state also has a compatible best adapter.
                 if not best_step:
-                    best, best_step = evaluate_loss(model, dev, processor, config), step
+                    best, best_step = evaluate_loss(model, dev, processor, config, prepared=prepared_dev), step
                     model.save_pretrained(output / 'adapter', safe_serialization=True, save_embedding_layers=False)
                     processor.save_pretrained(output / 'processor')
                 save_checkpoint(output, model, processor, dict(step=step, optimizer=optimizer.state_dict(),
@@ -224,6 +250,7 @@ def run_training(config: RunConfig, package: CasePackage, train_split: str, dev_
 
 def main():
     """从固定配置及数据包运行训练；下载必须显式开启。"""
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s', datefmt='%H:%M:%S')
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', type=Path, required=True)
     p.add_argument('--package', type=Path, required=True)

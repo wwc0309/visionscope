@@ -50,6 +50,7 @@ VisionScope 是面向 PDF、扫描件与图片的多模态文档智能体。本�
 | 回答组件与生成侧训练分工 | [回答与训练契约](answering-training-contract.md) |
 | LoRA 数据、执行、恢复与重载 | [训练流程](training-workflow.md) |
 | 正式运行与环境准备 | [正式训练](release-training.md)、[GPU 环境](gpu-training-setup.md)、[PyCharm 操作](pycharm-training.md) |
+| 云端 A10 8B 实验报告 | [云端 A10 8B 训练与评测报告](cloud-a10-training-report.md) |
 | 分层指标与比较口径 | [评测说明](evaluation.md) |
 
 ## 维护约定
